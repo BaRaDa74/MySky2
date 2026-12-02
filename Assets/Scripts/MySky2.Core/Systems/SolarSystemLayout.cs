@@ -1,0 +1,211 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using MySky2.Core.Coordinates;
+using MySky2.Core.Galaxy;
+
+namespace MySky2.Core.Systems
+{
+    /// <summary>
+    /// A star's system as pure data (spec §6): the star's spectral class, the planet count, and one
+    /// orbit radius, phase, position and body radius per planet. A system is a function of
+    /// <c>(galaxySeed, StarId)</c> and nothing else — no RNG object, no time, no scene state — so the
+    /// same star is the same system on every visit and in every session (D16).
+    ///
+    /// <para>
+    /// The exit test and the star-distance clamp live here too, because they are the two pure
+    /// functions the state machine needs and neither belongs in a renderer.
+    /// </para>
+    /// </summary>
+    public sealed class SolarSystemLayout
+    {
+        // Hash channels, following the TestSystem pattern (spec §6.1). 0x24 is the system yaw; the
+        // planet colour is the planet index, so no channel is needed for it.
+        private const ulong OrbitAngleChannel = 0x21;
+        private const ulong PlanetRadiusChannel = 0x22;
+        private const ulong PlanetCountChannel = 0x23;
+        private const ulong YawChannel = 0x24;
+
+        /// <summary>Mixer constant from spec §6.1; any odd bijection would do, this one is fixed.</summary>
+        private const ulong StarMixConstant = 0xD6E8FEB86659FD93UL;
+
+        private readonly SolarPlanet[] planets;
+        private readonly ReadOnlyCollection<SolarPlanet> planetsView;
+
+        private SolarSystemLayout(
+            ulong systemSeed,
+            SpectralClass spectral,
+            double yaw,
+            SolarPlanet[] planets)
+        {
+            SystemSeed = systemSeed;
+            Spectral = spectral;
+            Yaw = yaw;
+            this.planets = planets;
+            planetsView = new ReadOnlyCollection<SolarPlanet>(planets);
+        }
+
+        /// <summary>The mixed seed every channel of this system is drawn from.</summary>
+        public ulong SystemSeed { get; }
+
+        /// <summary>The star's spectral class, which is also its body colour.</summary>
+        public SpectralClass Spectral { get; }
+
+        /// <summary>Radians. The system frame's yaw in the galaxy; also orients the orbits.</summary>
+        public double Yaw { get; }
+
+        /// <summary>3–5 planets, ordered by increasing orbit radius.</summary>
+        public IReadOnlyList<SolarPlanet> Planets
+        {
+            get { return planetsView; }
+        }
+
+        /// <summary>
+        /// The system's seed: a fixed mix of the galaxy seed and the star's cell. Different stars in
+        /// the same neighbourhood mix differently, and the same pair always mixes identically.
+        /// </summary>
+        public static ulong SeedFor(ulong galaxySeed, in StarId star)
+        {
+            unchecked
+            {
+                ulong cell = (ulong)(uint)star.Cell.GetHashCode();
+                return HashMix.Mix64(galaxySeed ^ (cell * StarMixConstant));
+            }
+        }
+
+        /// <summary>Builds the layout for <paramref name="star"/> in the galaxy seeded by <paramref name="galaxySeed"/>.</summary>
+        public static SolarSystemLayout Create(ulong galaxySeed, in StarData star)
+        {
+            ulong seed = SeedFor(galaxySeed, star.Id);
+
+            int span = SolarSystemConstants.PlanetCountMax - SolarSystemConstants.PlanetCountMin + 1;
+            int count = SolarSystemConstants.PlanetCountMin + (int)(Unit(seed, PlanetCountChannel, 0) * span);
+            if (count > SolarSystemConstants.PlanetCountMax)
+            {
+                count = SolarSystemConstants.PlanetCountMax;
+            }
+
+            var planets = new SolarPlanet[count];
+            for (int i = 0; i < count; i++)
+            {
+                double orbit = SolarSystemConstants.OrbitRadiusFirst + i * SolarSystemConstants.OrbitRadiusStep;
+                if (orbit > SolarSystemConstants.OrbitRadiusMax)
+                {
+                    orbit = SolarSystemConstants.OrbitRadiusMax;
+                }
+
+                double phase = Unit(seed, OrbitAngleChannel, i) * 2.0 * Math.PI;
+                double radius = SolarSystemConstants.PlanetRadiusMin +
+                                Unit(seed, PlanetRadiusChannel, i) *
+                                (SolarSystemConstants.PlanetRadiusMax - SolarSystemConstants.PlanetRadiusMin);
+
+                var position = new Vec3d(
+                    orbit * Math.Cos(phase),
+                    0.0,
+                    orbit * Math.Sin(phase));
+
+                planets[i] = new SolarPlanet(i, orbit, phase, position, radius);
+            }
+
+            return new SolarSystemLayout(
+                seed,
+                star.Spectral,
+                Unit(seed, YawChannel, 0) * 2.0 * Math.PI,
+                planets);
+        }
+
+        /// <summary>
+        /// True once the craft is on or outside the exit ellipsoid (spec §7.5):
+        /// <c>(x/500,000)² + (y/50,000)² + (z/500,000)² &gt;= 1</c>, in system units.
+        /// </summary>
+        public static bool IsOutsideExitVolume(in Vec3d systemPosition)
+        {
+            double x = systemPosition.X / SolarSystemConstants.ExitRadiusXZ;
+            double y = systemPosition.Y / SolarSystemConstants.ExitRadiusY;
+            double z = systemPosition.Z / SolarSystemConstants.ExitRadiusXZ;
+            return x * x + y * y + z * z >= 1.0;
+        }
+
+        /// <summary>
+        /// Holds the craft outside the star's mesh: below <see cref="SolarSystemConstants.MinStarDistance"/>
+        /// the distance is raised to it, keeping the direction. A craft exactly at the origin is pushed
+        /// along +X, which is an arbitrary but stable choice; it cannot happen by flying.
+        /// </summary>
+        public static Vec3d ClampToMinStarDistance(in Vec3d systemPosition)
+        {
+            double min = SolarSystemConstants.MinStarDistance;
+            double sqr = systemPosition.SqrLength;
+            if (!(sqr < min * min))
+            {
+                return systemPosition;
+            }
+
+            Vec3d direction = systemPosition.Normalized;
+            if (direction.SqrLength == 0.0)
+            {
+                return new Vec3d(min, 0.0, 0.0);
+            }
+
+            return direction * min;
+        }
+
+        /// <summary>
+        /// Fraction of viewport height the star subtends at the standoff, for a given vertical FOV
+        /// (spec §5.4): <c>atan(R / d) / tan(fovY / 2)</c>.
+        /// </summary>
+        public static double StarScreenFraction(double fovYDegrees)
+        {
+            double halfFov = fovYDegrees * 0.5 * (Math.PI / 180.0);
+            if (!(halfFov > 0.0) || halfFov >= Math.PI * 0.5)
+            {
+                return 0.0;
+            }
+
+            return Math.Atan(SolarSystemConstants.StarVisualRadius / SolarSystemConstants.StandoffSystem) /
+                   Math.Tan(halfFov);
+        }
+
+        /// <summary>
+        /// The standoff that would make a star of <see cref="SolarSystemConstants.StarVisualRadius"/>
+        /// cover <paramref name="fraction"/> of the viewport: the inverse of
+        /// <see cref="StarScreenFraction"/>. Used to check that the constant pair really frames the
+        /// star at 30%, not to set it at runtime.
+        /// </summary>
+        public static double StandoffForScreenFraction(double fraction, double fovYDegrees)
+        {
+            double halfFov = fovYDegrees * 0.5 * (Math.PI / 180.0);
+            if (!(fraction > 0.0) || !(halfFov > 0.0) || halfFov >= Math.PI * 0.5)
+            {
+                return 0.0;
+            }
+
+            double angle = fraction * Math.Tan(halfFov);
+            if (angle >= Math.PI * 0.5)
+            {
+                return 0.0;
+            }
+
+            return SolarSystemConstants.StarVisualRadius / Math.Tan(angle);
+        }
+
+        /// <summary>
+        /// System units per second for a wheel setting (spec §8). The wheel number is the player's
+        /// feel number, so the same wheel value is one tenth of the frame-consistent speed.
+        /// </summary>
+        public static double SystemUnitsPerSecond(double wheelUnitsPerSecond)
+        {
+            return wheelUnitsPerSecond * SolarSystemConstants.SystemSpeedPerWheelUnit;
+        }
+
+        /// <summary>One hash channel to [0, 1); the only source of variation in a system.</summary>
+        private static double Unit(ulong seed, ulong channel, int index)
+        {
+            unchecked
+            {
+                ulong h = HashMix.Mix64(
+                    seed + channel * 0x9E3779B97F4A7C15UL + (ulong)index * 0xD6E8FEB86659FD93UL);
+                return HashToUnit.FromHash(h);
+            }
+        }
+    }
+}

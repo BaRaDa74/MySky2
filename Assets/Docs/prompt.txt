@@ -1,0 +1,89 @@
+# MySky2 – Initial Prototype
+
+## Goal
+
+Build the first technical prototype of **MySky2**, a retro first-person space exploration game. The eventual goal is to explore a procedurally generated galaxy, approach stars, enter solar systems and travel down to planetary surfaces.
+
+For this prototype, ignore graphics, rendering, physics and gameplay. Focus entirely on establishing a reliable **coordinate system, procedural spatial addressing and seamless scale-space transitions**.
+
+Keep the implementation simple, modular and easy to test. Build it in small, independently testable stages rather than attempting the entire system at once.
+
+## Core requirements
+
+1. **Galaxy coordinates**
+   - Represent galaxy positions using integer sector coordinates and floating-point local coordinates.
+   - Sector dimensions: 1,000 × 1,000 × 1,000 units.
+   - Maintain an 11 × 11 × 11 active sector neighbourhood around the player.
+   - View distance: 5,000 units.
+   - Avoid constructing enormous global floating-point positions.
+
+2. **Procedural star generation**
+   - Divide each sector into a 10 × 10 × 10 grid of candidate star cells.
+   - Each cell has a stable, deterministic ID derived from the galaxy seed and its coordinates.
+   - Generate star existence, position and properties deterministically.
+   - Use independent random values for star characteristics and generation priority.
+   - Support progressive generation: important stars first, with additional stars introduced as the player approaches.
+   - Previously generated stars must never move, change identity or be regenerated differently.
+
+3. **Sector management**
+   - Detect when the player moves between sectors.
+   - Only process sectors entering or leaving the active neighbourhood.
+   - Support large position changes and teleports without processing every intermediate sector.
+   - Keep sector data separate from Unity GameObjects.
+
+4. **Scale-space coordinate system**
+   - Establish a simple hierarchy of coordinate frames:
+     - Galaxy
+     - Star system
+     - Planet
+   - Each frame has an origin, rotation and scale relationship to its parent.
+   - Switching frames must preserve the player's logical position and orientation.
+   - Support moving between galaxy and star-system coordinates, then between star-system and planetary coordinates.
+   - Make transitions reversible without loading new scenes.
+   - Do not require realistic astronomical distances; prioritise numerical stability and consistency.
+
+## Development stages
+
+Implement and test these stages separately:
+
+**Stage 1 – Coordinate foundation**
+- Create sector/local coordinate structures.
+- Implement conversion between adjacent sectors.
+- Test negative coordinates, sector boundaries and large distances.
+- Verify that relative distances remain accurate without huge world coordinates.
+
+**Stage 2 – Procedural addressing**
+- Generate deterministic star-cell IDs and positions.
+- Verify that the same galaxy seed and cell address always produce identical results.
+- Test that generation order does not affect results.
+
+**Stage 3 – Progressive star generation**
+- Introduce deterministic star importance and generation priority.
+- Generate important stars first.
+- Increase the generation threshold as the player approaches.
+- Verify that new stars are added without changing existing stars.
+
+**Stage 4 – Sector streaming**
+- Maintain the active 11 × 11 × 11 sector neighbourhood.
+- Process only entering and leaving sectors.
+- Test movement in all directions, diagonal movement and teleportation.
+
+**Stage 5 – Scale-space transitions**
+- Implement parent/child coordinate frames.
+- Create a test star system with a few procedurally positioned planets.
+- Switch between galaxy and star-system frames while preserving logical position.
+- Add a planetary coordinate frame and test the same process.
+- Verify that transitions can be reversed.
+
+## Implementation guidelines
+
+- Use C# and standard Unity functionality.
+- Prefer simple data structures and independent systems over complex frameworks.
+- Use deterministic custom hashing/PRNG rather than Unity's global random state.
+- Use double precision for intermediate coordinate calculations where necessary.
+- Avoid one GameObject per star.
+- Keep coordinate logic independent of rendering and physics.
+- Provide debug output and automated tests for every stage.
+- Do not proceed to the next stage until the current stage has working tests.
+
+Start by inspecting the existing Unity project and proposing the smallest implementation for Stage 1. Do not build everything at once. Explain the proposed structures and tests before implementing them.

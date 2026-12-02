@@ -1,0 +1,126 @@
+// MySky2 - starfield pixel accumulation (spec §7.4-§7.5).
+//
+// Three kernels because there are no float atomics in HLSL:
+//   Clear   - zeroes the fixed-point accumulation planes.
+//   Splat   - projects every sky star to a pixel, culls, and adds its radiance.
+//   Resolve - converts fixed point to the HDR RenderTexture the quad samples.
+//
+// Additive accumulation is what makes "no ordering" literally true: any write order produces the same
+// image, so nothing ever needs to be sorted by distance.
+
+#pragma kernel Clear
+#pragma kernel Splat
+#pragma kernel Resolve
+
+// 32 bytes, matching SkyStarRecord / NearStarRecord in C#. Do not reorder or insert fields: a member
+// that straddles a 16-byte boundary would pad this struct past the buffer stride and misread every star.
+struct SkyStar
+{
+    float3 position;      // render space, camera-relative
+    float  radiance;      // static [0,1] from Importance, before the distance fade
+    float3 colour;        // linear RGB
+    float  spawnDistance; // galaxy units: the gate-ring boundary where this star's fade starts at zero
+};
+
+StructuredBuffer<SkyStar> _Stars;
+RWStructuredBuffer<uint>  _Accum;    // three planes: [0,n) R, [n,2n) G, [2n,3n) B, 16.16 fixed point
+RWTexture2D<float4>       _Target;
+
+uint   _StarCount;
+float3 _CameraPosition;
+float3 _CameraRight;
+float3 _CameraUp;
+float3 _CameraForward;
+float  _TanHalfFovY;
+float  _Aspect;
+float  _HandoffDistance;
+float  _FadeFloor;
+float  _Exposure;
+uint2  _BufferSize;
+
+static const float FixedPointScale = 65536.0;
+static const float InverseFixedPointScale = 1.0 / 65536.0;
+
+[numthreads(64, 1, 1)]
+void Clear(uint3 id : SV_DispatchThreadID)
+{
+    uint total = 3u * _BufferSize.x * _BufferSize.y;
+    if (id.x >= total)
+    {
+        return;
+    }
+
+    _Accum[id.x] = 0u;
+}
+
+[numthreads(64, 1, 1)]
+void Splat(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _StarCount)
+    {
+        return;
+    }
+
+    SkyStar star = _Stars[id.x];
+    float3 delta = star.position - _CameraPosition;
+
+    // Behind (or on) the camera plane. Must be <= 0, not a near-clip test: z == 0 projects to infinity.
+    float z = dot(delta, _CameraForward);
+    if (z <= 0.0)
+    {
+        return;
+    }
+
+    // "Cull out of screen bounds", on the GPU (spec §7.4).
+    float ndcX = dot(delta, _CameraRight) / (z * _TanHalfFovY * _Aspect);
+    float ndcY = dot(delta, _CameraUp) / (z * _TanHalfFovY);
+    if (abs(ndcX) >= 1.0 || abs(ndcY) >= 1.0)
+    {
+        return;
+    }
+
+    int2 pixel = (int2)((float2(ndcX, ndcY) * 0.5 + 0.5) * _BufferSize);
+    pixel = clamp(pixel, int2(0, 0), (int2)_BufferSize - 1);
+
+    // Brightness ramp keyed to the generation gate (spec §8.1): full static radiance at the handoff
+    // distance, falling away towards the ring boundary where the star became eligible. The radius is
+    // taken here so the fade and the cull share one distance and the CPU never has to re-derive it.
+    //
+    // The ramp is clamped to a floor, not to zero: the gate is a whole sector shell, so the member of a
+    // shell that sits exactly on its own ring boundary would otherwise accumulate nothing and be a star
+    // that was drawn but could not be seen. At the floor it is still a single-dim-pixel star of its own
+    // colour and static radiance, so every star that passes the cull reaches the buffer.
+    float distance = length(delta);
+    float rampLength = max(star.spawnDistance - _HandoffDistance, 1.0);
+    float fade = saturate((star.spawnDistance - distance) / rampLength);
+    fade = max(fade, _FadeFloor);
+    float intensity = star.radiance * fade * _Exposure;
+    float3 contribution = star.colour * intensity;
+
+    uint n = _BufferSize.x * _BufferSize.y;
+    uint index = (uint)pixel.y * _BufferSize.x + (uint)pixel.x;
+
+    InterlockedAdd(_Accum[index],          (uint)(contribution.r * FixedPointScale));
+    InterlockedAdd(_Accum[n + index],      (uint)(contribution.g * FixedPointScale));
+    InterlockedAdd(_Accum[2u * n + index], (uint)(contribution.b * FixedPointScale));
+}
+
+[numthreads(8, 8, 1)]
+void Resolve(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= _BufferSize.x || id.y >= _BufferSize.y)
+    {
+        return;
+    }
+
+    uint n = _BufferSize.x * _BufferSize.y;
+    uint index = id.y * _BufferSize.x + id.x;
+
+    float3 colour = float3(
+        _Accum[index],
+        _Accum[n + index],
+        _Accum[2u * n + index]) * InverseFixedPointScale;
+
+    // Alpha 1: the quad is opaque in the Background queue.
+    _Target[id.xy] = float4(colour, 1.0);
+}

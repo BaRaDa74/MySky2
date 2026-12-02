@@ -1,0 +1,189 @@
+# MySky2 – Artistic Intent & Visual Direction
+
+## 1. Overall Vision
+
+MySky2 is a first-person space exploration game inspired by the imaginative, technically ambitious space games of the late 1980s and early 1990s.
+
+The player should feel as though they are travelling through an enormous, explorable galaxy, discovering stars, navigating solar systems and approaching planetary surfaces.
+
+The visual identity should combine:
+- The atmospheric, futuristic wireframe environments of 1980s computer games.
+- The bold vector graphics of arcade machines.
+- The colourful low-polygon 3D worlds of the Amiga era.
+- The sense of scale, freedom and discovery found in early space exploration games.
+
+This is not intended to be a modern realistic space simulator. It should feel like an imaginative continuation of the technology and artistic ambition of that era.
+
+## 2. Primary Artistic References
+
+### Starglider 2
+<escape>1980s wireframe and filled-polygon science-fiction environments.</escape>
+
+- Clean geometric forms and recognisable silhouettes.
+- Wireframe landscapes and structures.
+- Simple but effective lighting and colour.
+- A strong sense of movement through a 3D environment.
+- Futuristic environments constructed from relatively simple geometry.
+
+### Star Wars – The Arcade Game (1983)
+<escape>Atari's 3D vector arcade game.</escape>
+
+- Bright, sharply defined vector lines.
+- Glowing edges against dark backgrounds.
+- Strong geometric silhouettes.
+- High-contrast colour and minimal visual clutter.
+- A feeling of speed and forward motion through an abstract 3D world.
+
+The vector aesthetic should be an important part of MySky2's identity, particularly during space flight and navigation.
+
+### Frontier: Elite II
+- Vast astronomical environments represented with relatively simple graphics.
+- Procedurally generated stars, planets and solar systems.
+- Minimalist interfaces and functional instrumentation.
+- A feeling of freedom and isolation in a large universe.
+- The ability to move naturally between different scales of space.
+
+### Elite
+- Sparse, functional visual presentation.
+- Strong emphasis on navigation, exploration and discovery.
+- Simple geometric representations of ships and space objects.
+- A sense that the universe is larger than the immediate gameplay area.
+
+### Damocles
+- Large-scale planetary exploration.
+- Low-polygon environments and simple geometric architecture.
+- A distinctive early-3D aesthetic.
+- A sense of travelling through a continuous world rather than moving between disconnected levels.
+
+## 3. Core Visual Language
+
+### Geometry
+
+Use simple 3D geometry as a deliberate artistic choice.
+
+- Low-polygon models.
+- Geometric silhouettes rather than intricate surface detail.
+- Wireframe rendering as a primary visual feature.
+- Selective use of solid polygon faces.
+- Flat-shaded surfaces and limited colour palettes.
+- Procedural geometric structures wherever practical.
+
+Objects should be recognisable through their shape and silhouette, not through high-resolution textures.
+
+### Wireframe and Vector Graphics
+
+Wireframe should be more than a debugging visualisation. It should be a defining artistic feature.
+
+Potential treatments include:
+- Bright coloured outlines.
+- Glowing vector-like edges.
+- Wireframe terrain and planetary surfaces.
+- Geometric starships and space stations.
+- Simple polygonal structures.
+- Selective filled faces to give depth and visual hierarchy.
+
+The visual treatment should evoke the limitations and character of early vector and polygon hardware without necessarily reproducing its technical restrictions.
+
+### Colour
+
+Use controlled, limited colour palettes.
+
+Suggested foundation:
+- Deep black and very dark blue for space.
+- Cyan, blue and green for primary wireframe geometry.
+- White and pale blue for stars and important highlights.
+- Orange, red and yellow for warnings, engines and selected environmental features.
+- Muted solid colours for planetary surfaces.
+
+Avoid excessive gradients, photorealistic materials and modern physically based rendering aesthetics.
+
+### Lighting and Atmosphere
+
+Lighting should support the graphic style rather than attempt realism.
+
+- High-contrast illumination.
+- Simple directional lighting.
+- Restrained glow and bloom.
+- Strong silhouettes.
+- Limited atmospheric haze.
+- Carefully chosen emissive colours.
+
+The result should remain visually clear, even when many objects are present.
+
+## 4. Scale and Exploration
+
+The most important artistic objective is to communicate an enormous, continuous universe.
+
+The player should be able to:
+1. Fly through interstellar space.
+2. Approach individual stars.
+3. Enter solar systems.
+4. Approach planets and moons.
+5. Descend towards planetary surfaces.
+6. Explore the resulting environments.
+
+These should feel like different views of the same universe, not unrelated game levels.
+
+The visual style can change subtly with scale:
+- Galaxy space: sparse stars and abstract navigation geometry.
+- Interstellar flight: prominent stars and distant celestial objects.
+- Solar systems: planets, moons and orbital structures.
+- Planetary approach: increasingly detailed geometric terrain.
+- Surface exploration: low-polygon landscapes and structures.
+
+The transition between these scales should feel natural and continuous.
+
+## 5. Interface and Instrumentation
+
+The interface should draw inspiration from classic cockpit-based space games.
+
+- Simple geometric indicators.
+- Minimalist navigation displays.
+- Vector-style targeting and selection markers.
+- Clearly readable text.
+- Limited colour coding.
+- Functional displays rather than decorative HUD clutter.
+
+The interface should feel like a piece of fictional retro-futuristic equipment.
+
+Avoid modern sci-fi interface conventions such as excessive holographic panels, complex gradients and decorative animated elements.
+
+## 6. Technical Artistic Principles
+
+The artistic direction should influence technical decisions, but should not dictate premature rendering implementation.
+
+- Prefer procedural geometry where it makes sense.
+- Keep geometry relatively simple.
+- Support wireframe and filled-polygon representations.
+- Design celestial objects to work at multiple scales.
+- Avoid dependence on high-resolution textures.
+- Allow visual complexity to increase as the player approaches objects.
+- Keep the underlying universe independent of its visual representation.
+
+The coordinate and scale-space systems must remain the foundation. Rendering systems should be developed separately and should be replaceable without changing the underlying universe.
+
+## 7. What MySky2 Should Feel Like
+
+The intended experience is a mixture of:
+
+- The freedom and scale of Frontier and Elite.
+- The geometric planetary environments of Damocles.
+- The wireframe science-fiction atmosphere of Starglider 2.
+- The bold vector presentation of Star Wars: The Arcade Game.
+
+It should feel nostalgic without being a direct recreation of any one game.
+
+The goal is to capture the imagination, simplicity and visual character of early 3D space games, while using modern hardware to create a much larger and more continuous universe.
+
+## 8. Artistic Priorities
+
+In order of importance:
+
+1. A convincing sense of scale and exploration.
+2. A distinctive retro wireframe and polygon visual identity.
+3. Clear, recognisable geometric silhouettes.
+4. Seamless movement between different scales of the universe.
+5. Procedurally generated environments that feel varied and discoverable.
+6. A restrained, coherent colour palette and interface.
+
+**Guiding principle:** MySky2 should look like a lost, ambitious 1990s space game that has finally been built with the technology originally imagined for it.
