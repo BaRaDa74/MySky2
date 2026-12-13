@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: 0e0eff90b949a1e4b9b7a43abfd9acd4
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 68570
+  packageName: Amplify Shader Editor
+  packageVersion: 1.9.9.15
+  assetPath: Assets/AmplifyShaderEditor/Plugins/Editor/Wires/WirePath.cs
+  uploadId: 1046980

@@ -1,0 +1,9 @@
+fileFormatVersion: 2
+guid: 4c313723c7ab5e743b84c52593c70cde
+AssetOrigin:
+  serializedVersion: 1
+  productId: 68570
+  packageName: Amplify Shader Editor
+  packageVersion: 1.9.9.15
+  assetPath: Assets/AmplifyShaderEditor/Plugins/Editor/Templates/TemplateMatchProject.cs
+  uploadId: 1046980

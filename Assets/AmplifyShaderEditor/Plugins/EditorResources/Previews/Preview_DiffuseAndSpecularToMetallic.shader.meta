@@ -1,0 +1,16 @@
+fileFormatVersion: 2
+guid: 0628ec0e17884924b46b9c060e3c7674
+ShaderImporter:
+  externalObjects: {}
+  defaultTextures: []
+  nonModifiableTextures: []
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 68570
+  packageName: Amplify Shader Editor
+  packageVersion: 1.9.9.15
+  assetPath: Assets/AmplifyShaderEditor/Plugins/EditorResources/Previews/Preview_DiffuseAndSpecularToMetallic.shader
+  uploadId: 1046980

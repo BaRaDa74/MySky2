@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: ee16f71acaf142e1a0a224bebed70f66
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 68570
+  packageName: Amplify Shader Editor
+  packageVersion: 1.9.9.15
+  assetPath: Assets/AmplifyShaderEditor/Plugins/Editor/Nodes/ImageEffects/SaturationNode.cs
+  uploadId: 1046980

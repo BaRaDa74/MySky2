@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: 89598cbc56cd42248a32315c0ba2050b
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 68570
+  packageName: Amplify Shader Editor
+  packageVersion: 1.9.9.15
+  assetPath: Assets/AmplifyShaderEditor/Plugins/Editor/Nodes/HelperFuncs/BoxMaskNode.cs
+  uploadId: 1046980

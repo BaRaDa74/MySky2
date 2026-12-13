@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: d3a6de4c830b41f5b6f1eb833dd3d440
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 68570
+  packageName: Amplify Shader Editor
+  packageVersion: 1.9.9.15
+  assetPath: Assets/AmplifyShaderEditor/Plugins/Editor/Nodes/Master/FunctionParameterLayout.cs
+  uploadId: 1046980

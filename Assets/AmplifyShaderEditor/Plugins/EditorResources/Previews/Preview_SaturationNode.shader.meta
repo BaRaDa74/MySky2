@@ -1,0 +1,16 @@
+fileFormatVersion: 2
+guid: c642d402941643ffbf299a606e792976
+ShaderImporter:
+  externalObjects: {}
+  defaultTextures: []
+  nonModifiableTextures: []
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 68570
+  packageName: Amplify Shader Editor
+  packageVersion: 1.9.9.15
+  assetPath: Assets/AmplifyShaderEditor/Plugins/EditorResources/Previews/Preview_SaturationNode.shader
+  uploadId: 1046980

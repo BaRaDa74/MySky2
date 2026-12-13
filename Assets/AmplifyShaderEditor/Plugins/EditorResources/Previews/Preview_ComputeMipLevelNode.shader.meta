@@ -1,0 +1,16 @@
+fileFormatVersion: 2
+guid: dfc0f6cde2c94c82a8f5b8c978924a9e
+ShaderImporter:
+  externalObjects: {}
+  defaultTextures: []
+  nonModifiableTextures: []
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 68570
+  packageName: Amplify Shader Editor
+  packageVersion: 1.9.9.15
+  assetPath: Assets/AmplifyShaderEditor/Plugins/EditorResources/Previews/Preview_ComputeMipLevelNode.shader
+  uploadId: 1046980

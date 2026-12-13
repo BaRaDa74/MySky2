@@ -1,0 +1,16 @@
+fileFormatVersion: 2
+guid: aa3df85ce5b946f18f0c9ddc4d01aed8
+ShaderImporter:
+  externalObjects: {}
+  defaultTextures: []
+  nonModifiableTextures: []
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 68570
+  packageName: Amplify Shader Editor
+  packageVersion: 1.9.9.15
+  assetPath: Assets/AmplifyShaderEditor/Plugins/EditorResources/Previews/Preview_ColorMaskNode.shader
+  uploadId: 1046980

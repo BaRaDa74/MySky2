@@ -1,0 +1,16 @@
+fileFormatVersion: 2
+guid: 84335e596a7e4c968fc02b2790b80839
+ShaderImporter:
+  externalObjects: {}
+  defaultTextures: []
+  nonModifiableTextures: []
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 68570
+  packageName: Amplify Shader Editor
+  packageVersion: 1.9.9.15
+  assetPath: Assets/AmplifyShaderEditor/Plugins/EditorResources/Previews/Preview_AlphaSplitNode.shader
+  uploadId: 1046980
