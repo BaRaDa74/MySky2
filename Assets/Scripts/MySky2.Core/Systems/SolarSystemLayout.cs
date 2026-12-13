@@ -20,11 +20,24 @@ namespace MySky2.Core.Systems
     public sealed class SolarSystemLayout
     {
         // Hash channels, following the TestSystem pattern (spec §6.1). 0x24 is the system yaw; the
-        // planet colour is the planet index, so no channel is needed for it.
+        // planet colour is the planet index, so no channel is needed for it. 0x25–0x28 are the moons
+        // (spec §6.4), keyed by a slot number so every moon has its own values.
         private const ulong OrbitAngleChannel = 0x21;
         private const ulong PlanetRadiusChannel = 0x22;
         private const ulong PlanetCountChannel = 0x23;
         private const ulong YawChannel = 0x24;
+        private const ulong MoonCountChannel = 0x25;
+        private const ulong MoonPhaseChannel = 0x26;
+        private const ulong MoonOrbitChannel = 0x27;
+        private const ulong MoonRadiusChannel = 0x28;
+
+        // The planet's land and sea seed, and its surface type. They are separate channels on
+        // purpose: changing the surface rule can never change a coastline (spec §6.3).
+        private const ulong GeographyChannel = 0x29;
+        private const ulong SurfaceChannel = 0x2A;
+
+        /// <summary>Share of planets that are Earth-like before the at-least-one rule.</summary>
+        private const double EarthLikeChance = 0.5;
 
         /// <summary>Mixer constant from spec §6.1; any odd bijection would do, this one is fixed.</summary>
         private const ulong StarMixConstant = 0xD6E8FEB86659FD93UL;
@@ -85,6 +98,30 @@ namespace MySky2.Core.Systems
                 count = SolarSystemConstants.PlanetCountMax;
             }
 
+            // Surface rolls first, so the at-least-one rule can fall back to the least likely planet.
+            double[] surfaceRolls = new double[count];
+            bool anyEarthLike = false;
+            int lowestRoll = 0;
+            for (int i = 0; i < count; i++)
+            {
+                surfaceRolls[i] = Unit(seed, SurfaceChannel, i);
+                if (surfaceRolls[i] < EarthLikeChance)
+                {
+                    anyEarthLike = true;
+                }
+
+                if (surfaceRolls[i] < surfaceRolls[lowestRoll])
+                {
+                    lowestRoll = i;
+                }
+            }
+
+            // Every system shows at least one Earth-like planet, so a visit can see the feature.
+            if (!anyEarthLike)
+            {
+                surfaceRolls[lowestRoll] = 0.0;
+            }
+
             var planets = new SolarPlanet[count];
             for (int i = 0; i < count; i++)
             {
@@ -104,7 +141,15 @@ namespace MySky2.Core.Systems
                     0.0,
                     orbit * Math.Sin(phase));
 
-                planets[i] = new SolarPlanet(i, orbit, phase, position, radius);
+                planets[i] = new SolarPlanet(
+                    i,
+                    orbit,
+                    phase,
+                    position,
+                    radius,
+                    GeographySeedFor(seed, i),
+                    surfaceRolls[i] < EarthLikeChance ? PlanetSurface.EarthLike : PlanetSurface.Barren,
+                    CreateMoons(seed, i, radius));
             }
 
             return new SolarSystemLayout(
@@ -112,6 +157,65 @@ namespace MySky2.Core.Systems
                 star.Spectral,
                 Unit(seed, YawChannel, 0) * 2.0 * Math.PI,
                 planets);
+        }
+
+        /// <summary>
+        /// The land and sea seed of one planet: a pure mix of the system seed, the fixed geography
+        /// channel and the planet index. Nothing about the surface type is an input, so a change to
+        /// the surface rule cannot regenerate existing geography.
+        /// </summary>
+        public static ulong GeographySeedFor(ulong systemSeed, int planetIndex)
+        {
+            unchecked
+            {
+                return HashMix.Mix64(
+                    systemSeed +
+                    GeographyChannel * 0x9E3779B97F4A7C15UL +
+                    (ulong)planetIndex * 0xD6E8FEB86659FD93UL);
+            }
+        }
+
+        /// <summary>
+        /// Builds one planet's moons (spec §6.4). The count is drawn from a single roll so the layout is
+        /// stable: 35% of planets have none, 45% have one and 20% have two. Every moon orbit is 4–10
+        /// planet radii out and every moon is 0.12–0.30 of its planet's radius, which keeps a moon
+        /// outside its planet at every drawn scale, because both are multiplied by the planet's factor.
+        /// </summary>
+        private static SolarMoon[] CreateMoons(ulong seed, int planetIndex, double planetRadius)
+        {
+            double roll = Unit(seed, MoonCountChannel, planetIndex);
+            int count = roll < 0.35 ? 0 : (roll < 0.80 ? 1 : 2);
+
+            if (count == 0)
+            {
+                return System.Array.Empty<SolarMoon>();
+            }
+
+            var moons = new SolarMoon[count];
+            for (int m = 0; m < count; m++)
+            {
+                // A slot per planet-and-moon pair, so sister moons never share their numbers.
+                int slot = planetIndex * SolarSystemConstants.MoonCountMax + m;
+
+                double phase = Unit(seed, MoonPhaseChannel, slot) * 2.0 * Math.PI;
+                double orbit = planetRadius * (SolarSystemConstants.MoonOrbitMinRadii +
+                                               Unit(seed, MoonOrbitChannel, slot) *
+                                               (SolarSystemConstants.MoonOrbitMaxRadii -
+                                                SolarSystemConstants.MoonOrbitMinRadii));
+                double radius = planetRadius * (SolarSystemConstants.MoonRadiusMinFraction +
+                                                Unit(seed, MoonRadiusChannel, slot) *
+                                                (SolarSystemConstants.MoonRadiusMaxFraction -
+                                                 SolarSystemConstants.MoonRadiusMinFraction));
+
+                var offset = new Vec3d(
+                    orbit * Math.Cos(phase),
+                    0.0,
+                    orbit * Math.Sin(phase));
+
+                moons[m] = new SolarMoon(m, orbit, phase, offset, radius);
+            }
+
+            return moons;
         }
 
         /// <summary>

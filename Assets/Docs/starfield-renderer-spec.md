@@ -1,6 +1,7 @@
 # MySky2 — Starfield Renderer Prototype Spec
 
-**Status:** Draft, awaiting approval. No code written yet.
+**Status:** Phase 1 implemented in `Assets/Scripts/MySky2.Game/Starfield/`; Phase 2 is design
+only. The layer is **not yet observed on screen** — see `production-status.md` §4.
 **Source request:** interview session, 2026-11-30 (verbatim intent in §1).
 **Scope:** Phase 1 — background pixel starfield — specified to implementation depth.
 Phase 2 — near-star VFX handoff — specified as a buffer contract and design sketch only.

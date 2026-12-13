@@ -5,6 +5,7 @@ using MySky2.Core.Frames;
 using MySky2.Core.Galaxy;
 using MySky2.Core.Streaming;
 using MySky2.Core.Systems;
+using MySky2.Game.SolarSystem;
 using MySky2.Game.Starfield;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -51,6 +52,13 @@ namespace MySky2.Game.Rig
             "authoritative near a star: a 2% floor made every wheel notch invisible and left the " +
             "craft pinned at the star.")]
         [SerializeField, Range(0.001f, 1f)] private float approachMinimumSpeedFraction = 0.15f;
+
+        [Header("Planet geography")]
+        [Tooltip(
+            "Prototype land and sea controls for the Earth-like planets. Code defaults match the " +
+            "Core defaults, so an untouched scene still gets a sensible planet. The planet seed is " +
+            "not here: it comes from the star and the planet index.")]
+        [SerializeField] private PlanetGeographyOptions planetGeography = new PlanetGeographyOptions();
 
         private const double StarDensityProbability = 0.02;
 
@@ -167,6 +175,12 @@ namespace MySky2.Game.Rig
         /// <summary>The radii shaping the well, as serialized in the inspector.</summary>
         public ApproachTuning Tuning { get { return tuning; } }
 
+        /// <summary>The planet geography controls, as serialized in the inspector.</summary>
+        public PlanetGeographyOptions PlanetGeography
+        {
+            get { return planetGeography; }
+        }
+
         /// <summary>Sectors that entered at the most recent sector crossing.</summary>
         public int LastEntered { get; private set; }
 
@@ -184,6 +198,15 @@ namespace MySky2.Game.Rig
         public bool BoostHeld
         {
             get { return flycam != null && flycam.BoostHeld; }
+        }
+
+        /// <summary>
+        /// The move direction this frame's keys ask for, in world space; zero when no key is held. A
+        /// planet or a moon uses it to brake only a craft that flies toward it (spec §8).
+        /// </summary>
+        public Vector3 MoveDirection
+        {
+            get { return flycam != null ? flycam.MoveDirection : Vector3.zero; }
         }
 
         public Transform CameraTransform
@@ -414,8 +437,10 @@ namespace MySky2.Game.Rig
                 // units/s is 10,000 system units/s, i.e. 100x the raw base speed.
                 approach = StarApproach.None;
                 FacingAngleDegrees = double.PositiveInfinity;
+                // The planets and the moons slow the craft near their orbit bands with a fraction of
+                // the same speed scale: one path, and it can only make the craft slower.
                 flycam.SpeedScale = playerState.Frame == FrameKind.StarSystem
-                    ? (float)SolarSystemConstants.SystemSpeedPerWheelUnit
+                    ? (float)(SolarSystemConstants.SystemSpeedPerWheelUnit * entry.BodySpeedFraction)
                     : 1f;
                 entryArmed = false;
                 return;

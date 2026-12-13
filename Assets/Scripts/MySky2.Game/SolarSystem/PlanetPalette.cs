@@ -26,6 +26,29 @@ namespace MySky2.Game.SolarSystem
             new Color(0.58f, 0.63f, 0.70f),
         };
 
+        /// <summary>
+        /// Sea colours for an Earth-like planet, one per planet index. Muted like the rest: the sea
+        /// is a dark blue-grey, not the saturated wireframe cyan.
+        /// </summary>
+        private static readonly Color[] SeaPalette =
+        {
+            new Color(0.18f, 0.28f, 0.34f),
+            new Color(0.16f, 0.26f, 0.34f),
+            new Color(0.20f, 0.30f, 0.33f),
+            new Color(0.15f, 0.25f, 0.36f),
+            new Color(0.17f, 0.27f, 0.31f),
+        };
+
+        /// <summary>Land colours for an Earth-like planet: muted green and dry brown per index.</summary>
+        private static readonly Color[] LandPalette =
+        {
+            new Color(0.30f, 0.38f, 0.25f),
+            new Color(0.36f, 0.38f, 0.27f),
+            new Color(0.40f, 0.37f, 0.26f),
+            new Color(0.31f, 0.36f, 0.29f),
+            new Color(0.38f, 0.36f, 0.24f),
+        };
+
         /// <summary>Entries in the table: one per planet index a system can have.</summary>
         public static int Count { get { return Palette.Length; } }
 
@@ -42,6 +65,18 @@ namespace MySky2.Game.SolarSystem
         public static Color Linear(int planetIndex)
         {
             return Palette[Index(planetIndex)].linear;
+        }
+
+        /// <summary>Linear sea colour of an Earth-like planet, for the sea material.</summary>
+        public static Color EarthSeaLinear(int planetIndex)
+        {
+            return SeaPalette[Index(planetIndex)].linear;
+        }
+
+        /// <summary>Linear land colour of an Earth-like planet, for the land material.</summary>
+        public static Color EarthLandLinear(int planetIndex)
+        {
+            return LandPalette[Index(planetIndex)].linear;
         }
 
         /// <summary>

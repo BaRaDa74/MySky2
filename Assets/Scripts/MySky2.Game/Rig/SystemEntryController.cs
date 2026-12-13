@@ -101,6 +101,24 @@ namespace MySky2.Game.Rig
         public bool InSystem { get { return State == SystemEntryState.InSystem; } }
 
         /// <summary>
+        /// Speed fraction of the nearest planet or moon (spec §8.1), in <c>[0, 1]</c>; 1 outside
+        /// <see cref="InSystem"/>, where no body is drawn or no speed is applied. It multiplies the
+        /// system's speed scale, so it can only make the craft slower.
+        /// </summary>
+        public double BodySpeedFraction
+        {
+            get
+            {
+                if (State != SystemEntryState.InSystem || view == null)
+                {
+                    return 1.0;
+                }
+
+                return view.SpeedFraction;
+            }
+        }
+
+        /// <summary>
         /// True from the frame entry fires until the visit ends: both the glide and the free flight in
         /// the system. The driver anchors render space on the star and idles the galaxy streamer for
         /// exactly this span.
@@ -180,14 +198,17 @@ namespace MySky2.Game.Rig
             driver.ApplyCameraTransform();
 
             // The state has to change before the planets are placed: render space is anchored on the
-            // star only while InSystemSpace is true, and CreatePlanets bakes the camera-relative
+            // star only while InSystemSpace is true, and CreateBodies bakes the camera-relative
             // positions in once. Placing them a frame early put every planet off by the whole
             // (star - sector centre) offset, up to 500 units on each axis including Y — visible as a
             // system whose planets sit in a different plane from its star and never come any closer,
             // because reaching them left the exit volume first.
             State = SystemEntryState.Gliding;
 
-            EnsureView(layout.Spectral).CreatePlanets(layout, position => PlanetRenderPosition(position));
+            EnsureView(layout.Spectral).CreateBodies(
+                layout,
+                position => PlanetRenderPosition(position),
+                driver.PlanetGeography);
 
             if (driver.CameraTransform != null)
             {
@@ -241,11 +262,13 @@ namespace MySky2.Game.Rig
                 case SystemEntryState.Gliding:
                     LockLook(deltaTime);
                     PlaceStar();
+                    PlaceBodies();
                     break;
 
                 case SystemEntryState.InSystem:
                     ClampAndCheckExit();
                     PlaceStar();
+                    PlaceBodies();
                     break;
 
                 default:
@@ -320,7 +343,7 @@ namespace MySky2.Game.Rig
             {
                 view.SetStarVisible(false);
                 view.SetProxyVisible(false);
-                view.SetPlanetsVisible(false);
+                view.SetBodiesVisible(false);
             }
 
             proxyVisible = false;
@@ -405,6 +428,22 @@ namespace MySky2.Game.Rig
 
             facing = Quaternion.Slerp(facing, look, weight);
             camera.rotation = facing;
+        }
+
+        /// <summary>
+        /// Applies the distance scale to the planets and the moons (spec §6.5) and the speed fraction
+        /// they set (spec §8.1). Their orbit positions are fixed for the visit; only each body's drawn scale
+        /// changes with the camera, a moon's offset follows its planet's scale, and the craft's move
+        /// direction decides whether a body brakes it or lets it leave.
+        /// </summary>
+        private void PlaceBodies()
+        {
+            if (view == null || driver.CameraTransform == null)
+            {
+                return;
+            }
+
+            view.PlaceBodies(driver.CameraTransform.position, driver.MoveDirection);
         }
 
         private void PlaceStar()

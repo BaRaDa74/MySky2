@@ -1,6 +1,8 @@
 # MySky2 — Solar System Entry (Stage 6.1)
 
-**Status:** design spec, not implemented
+**Status:** implemented (2026-12-02, commit `15ff451f`); 13 EditMode tests green. The Play-mode
+checklist (§12.2) is **not yet observed**, and the HUD rows in §9.6 were not applied — see
+`production-status.md` §3–§4 for the deviations.
 **Date:** 2026-12-02
 **Scope owner:** gameplay / rendering boundary
 **Related documents:** `Assets/Docs/mysky2-stage1-spec.md` (§10 frames, §11 rig),
@@ -225,16 +227,86 @@ drive planet sizes or future star classes without changing this spec's entry geo
 | Orbit shape | circle in the system's XZ plane, deterministic start angle per planet |
 | Orbital motion | none (static orrery) |
 | Body radius | 1,200–4,000 system units, deterministic per planet |
-| Geometry | UV sphere wireframe, 12 meridians × 6 parallels |
-| Colour | muted fixed palette, one entry per planet index |
+| Surface | `Barren` or `EarthLike`, deterministic per planet; at least one Earth-like per system |
+| Geometry | barren: built-in sphere; Earth-like: icosphere with procedural land and sea |
+| Colour | muted fixed palette, one entry per planet index; Earth-like adds a sea and a land colour |
 | Orbit lines | none in this pass |
+
+The surface type comes from its own hash channel (`0x2A`). The land seed comes from channel
+`0x29` and depends on the system seed and the planet index only, so a change to the surface rule
+can never move a coastline. See `planet-geography-spec.md` for the land and sea function.
 
 Orbit spacing is 100,000 units ≈ **10 s at the base system speed** (10,000 u/s), with the
 outermost compressed to 450,000 so the system never exceeds the exit radius. With 5
 planets the last step is 50,000 units ≈ 5 s; that is accepted.
 
-At 100,000 units a 3,000-unit planet subtends 3.4° — about 40 px of a 720-line view — so
-the wireframe is legible while still reading as a distant body.
+At 100,000 units a 3,000-unit planet is drawn at 0.4x (§6.5), so it subtends 1.4° — about
+16 px of a 720-line view: a small disc, not a ball.
+
+### 6.4 Moons
+
+| Property | Value |
+|---|---|
+| Count | 0–2 per planet, deterministic (35% none, 45% one, 20% two) |
+| Orbit radius | 4–10 planet radii, in the system's XZ plane |
+| Orbital motion | none (static orrery) |
+| Body radius | 0.04–0.14 of the planet's radius |
+| Geometry | the built-in sphere, the planet's solid or land material |
+| Colour | the planet's colour; no separate palette |
+
+Hash channels `0x25` moon count, `0x26` phase, `0x27` orbit radius, `0x28` moon radius,
+keyed by the slot `planetIndex * 2 + moonIndex` so sister moons never share numbers.
+
+The outer planet sits at 450,000 and a moon adds at most 40,000, so no moon starts a visit
+outside the exit volume. Bodies stay flat: every planet and moon is a child of
+`SolarSystemRoot`, never of another body, so no transform scale can stack.
+
+### 6.5 Distance scale
+
+The drawn radius depends on the distance. Close up it is true; farther away it shrinks,
+and it stops at a floor that is a small fraction of true, so a distant body is a point and
+not an enlarged ball:
+
+```
+k = clamp(BodyNearRadii / (distance / trueRadius), BodyFarVisualScale, 1)
+drawnRadius = trueRadius * k
+```
+
+with `BodyNearRadii = 8` and `BodyFarVisualScale = 0.4`.
+
+- Closer than 8 radii: true size, and it grows as the craft flies in.
+- 8–20 radii: it shrinks with the distance, from true to 0.4x.
+- Farther than 20 radii: drawn at 0.4x true, a small point that only changes with the
+  distance through its position.
+
+The floor is 0.4, which is **ten times smaller** than the 4x enlargement this rule used
+to cap at. The brake radius of the body speed limit (§8.1) is 1.5x the near radius, so the
+craft starts to slow just as the body grows toward true size. At 100,000 units a 3,000-unit planet is drawn 1,200 units across the radius and
+subtends 1.4° of angle (about 16 px of a 720-line view) instead of 3.4°.
+
+Orbit positions never change. Only each body's own `localScale` changes, once per frame
+(`BodyVisualScale.Factor` is the pure function; the tests assert it).
+
+A moon has two rules. Its drawn radius uses the distance to the **moon**, not to its
+planet, so it does not pop as the craft passes the planet. Its orbit offset is drawn at the
+planet's factor, `drawnOffset = trueOffset * k_planet`, so the moon keeps its 4–10 planet
+radii of room at the planet's true size, and at least 1.6 planet radii at its floor, so it can
+never end up inside the planet.
+
+A moon also gets its own rule, because it is a small fraction of its planet:
+
+```
+k_moon = clamp(MoonNearRadii / (distanceToMoon / moonRadius), MoonFarVisualScale, 1)
+```
+
+with `MoonNearRadii = 16` and `MoonFarVisualScale = 0.2`.
+
+- Far away from the moon: drawn at 0.2x true, which is **half** the planet's 0.4x, so a
+  moon reads as half its true fraction of the planet.
+- Within 16 moon radii (and closer): true size, so a craft beside the moon sees it at its
+  true fraction.
+- The floor is half the planet's at every distance, so a moon is never drawn larger, in
+  proportion, than its planet.
 
 The system is planar: every orbit lies in the system's XZ plane, and the plane is tilted
 deterministically relative to the galaxy. That is why the exit volume is much shorter on Y
@@ -362,6 +434,45 @@ Speed      100  (10,000 u/s)   base 100   boost off
 - The existing `UpdateApproach()` reset of `SpeedScale` to 1 outside Galaxy stays, but it
   must not fire during `Gliding` (the glide owns the motion).
 
+### 8.1 Body speed limit
+
+A planet or a moon also slows the craft. The band uses the same radii as the drawn size
+(§6.5): the brake starts 1.5x the near radius out, where the body is still growing toward true
+size, so the craft is close when the speed falls.
+
+| Body | Brake starts | Held at |
+|---|---|---|
+| Planet | 9.6 radii (`BodyNearRadii x BodyBrakeMultiple`) | 2 radii (`BodyOrbitRadii`) |
+| Moon | 19.2 moon radii (`MoonNearRadii x BodyBrakeMultiple`) | 3 moon radii (`MoonOrbitRadii`) |
+
+In system units a moon brakes and holds closer than its planet, because a moon is much smaller:
+19.2 moon radii is at most 2.7 planet radii.
+
+Inside the brake radius the body multiplies the wheel's speed by a fraction:
+
+```
+fraction = BodyOrbitSpeedFraction + (1 - BodyOrbitSpeedFraction) *
+           (distance - orbitRadius) / (brakeRadius - orbitRadius)      in [BodyOrbitSpeedFraction, 1]
+```
+
+- One path, no second speed cap: the fraction multiplies the existing `SpeedScale`, so it can
+  only make the craft slower. The wheel stays the number the player chose.
+- The fraction is 1 at the brake radius and `BodyOrbitSpeedFraction` at the orbit radius. The
+  craft keeps moving at the orbit band, so a later step can take it to the surface. Impact with
+  the body is not tested here; surface landing covers it.
+- The time to cover the band follows the wheel setting: a fast setting arrives sooner, and the
+  craft keeps moving at the orbit. At base wheel (100, i.e. 10,000 u/s) a 60 Hz frame moves 167
+  units.
+- At the maximum wheel with boost a frame step can be larger than the whole band, so the craft
+  may reach the body; impact is handled in the surface landing stage.
+- A body slows only a craft that moves toward it. A craft that moves away keeps the wheel's
+  speed, so the orbit band is never a trap.
+- The tightest body wins: the smallest fraction over every planet and every moon of the system.
+  A moon is measured from its drawn position, at the planet's scale, like its size.
+- `BodySpeedLimit` is the pure function and `SystemBodyView.SpeedFraction` the per-frame result;
+  the tests assert both. The HUD has no row for it: the `Speed` row already shows the effective
+  speed, which falls when a body applies the brake.
+
 ---
 
 ## 9. Rendering plan
@@ -393,6 +504,8 @@ language in `artStyle.txt` §3.
   expansion, no geometry shaders, no new packages.
 - Position from the system layout, placed through `ToRenderSpace` once at entry (the render
   origin is the star for the whole visit); scale by the planet's radius.
+- Drawn radius and moon offsets follow §6.5: one placement pass per frame after the camera
+  moves, scaling that body only.
 - Placement happens **after** the visit state leaves `Galaxy`. `ToRenderSpace` anchors on the
   star only while `InSystemSpace` is true, so placing the planets in the entry frame itself
   offsets every one of them by `star - sector centre` (up to 500 units per axis, Y
@@ -554,6 +667,13 @@ All in one place in the implementation; these are the spec's numbers.
 | `OrbitRadiusStep` | 100,000 | system u |
 | `OrbitRadiusMax` | 450,000 | system u |
 | `PlanetRadiusMin` / `Max` | 1,200 / 4,000 | system u |
+| `BodyNearRadii` | 8 | body radii |
+| `BodyFarVisualScale` | 0.4 | of true radius |
+| `MoonCountMin` / `Max` | 0 / 2 | — |
+| `MoonOrbitMinRadii` / `MaxRadii` | 4 / 10 | planet radii |
+| `MoonRadiusMinFraction` / `MaxFraction` | 0.04 / 0.14 | of planet radius |
+| `MoonNearRadii` | 16 | moon radii |
+| `MoonFarVisualScale` | 0.2 | of true radius |
 | `PlanetMeridians` / `Parallels` | 12 / 6 | — |
 | `ExitRadiusXZ` | 500,000 | system u |
 | `ExitRadiusY` | 50,000 | system u |

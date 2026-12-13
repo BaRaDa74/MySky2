@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using MySky2.Core.Approach;
 using MySky2.Core.Coordinates;
 using MySky2.Core.Frames;
@@ -421,6 +422,439 @@ namespace MySky2.Core.Tests.Systems
 
             Vec3d outside = new Vec3d(0.0, 0.0, 9000.0);
             Assert.That(SolarSystemLayout.ClampToMinStarDistance(outside), Is.EqualTo(outside));
+        }
+
+        // #14 — moons are part of the deterministic system, not a per-session choice.
+        [Test]
+        public void Moons_AreDeterministicForStar()
+        {
+            StarData star = Star(3);
+            SolarSystemLayout first = SolarSystemLayout.Create(Seed, star);
+            SolarSystemLayout second = SolarSystemLayout.Create(Seed, star);
+
+            for (int i = 0; i < first.Planets.Count; i++)
+            {
+                IReadOnlyList<SolarMoon> a = first.Planets[i].Moons;
+                IReadOnlyList<SolarMoon> b = second.Planets[i].Moons;
+
+                Assert.That(b.Count, Is.EqualTo(a.Count), "moon count of planet " + i);
+
+                for (int m = 0; m < a.Count; m++)
+                {
+                    Assert.That(b[m].Index, Is.EqualTo(m));
+                    Assert.That(b[m].OrbitRadius, Is.EqualTo(a[m].OrbitRadius), "planet " + i + " moon " + m + " orbit");
+                    Assert.That(b[m].PhaseAngle, Is.EqualTo(a[m].PhaseAngle), "planet " + i + " moon " + m + " phase");
+                    Assert.That(b[m].Offset, Is.EqualTo(a[m].Offset), "planet " + i + " moon " + m + " offset");
+                    Assert.That(b[m].Radius, Is.EqualTo(a[m].Radius), "planet " + i + " moon " + m + " radius");
+                }
+            }
+        }
+
+        // #15 — every moon is 4–10 planet radii out, 0.04–0.14 of the planet across, and in the plane.
+        [Test]
+        public void Moons_RangesAreValid()
+        {
+            for (ulong galaxySeed = 0; galaxySeed < 200; galaxySeed++)
+            {
+                SolarSystemLayout layout = SolarSystemLayout.Create(galaxySeed, Star(7));
+
+                for (int i = 0; i < layout.Planets.Count; i++)
+                {
+                    SolarPlanet planet = layout.Planets[i];
+                    IReadOnlyList<SolarMoon> moons = planet.Moons;
+
+                    Assert.That(
+                        moons.Count,
+                        Is.InRange(SolarSystemConstants.MoonCountMin, SolarSystemConstants.MoonCountMax),
+                        "moon count of planet " + i + " at seed " + galaxySeed);
+
+                    for (int m = 0; m < moons.Count; m++)
+                    {
+                        SolarMoon moon = moons[m];
+
+                        Assert.That(moon.Index, Is.EqualTo(m));
+                        Assert.That(
+                            moon.OrbitRadius,
+                            Is.GreaterThanOrEqualTo(SolarSystemConstants.MoonOrbitMinRadii * planet.Radius),
+                            "planet " + i + " moon " + m + " orbit is inside the planet");
+                        Assert.That(
+                            moon.OrbitRadius,
+                            Is.LessThanOrEqualTo(SolarSystemConstants.MoonOrbitMaxRadii * planet.Radius));
+                        Assert.That(
+                            moon.Radius,
+                            Is.GreaterThanOrEqualTo(SolarSystemConstants.MoonRadiusMinFraction * planet.Radius));
+                        Assert.That(
+                            moon.Radius,
+                            Is.LessThanOrEqualTo(SolarSystemConstants.MoonRadiusMaxFraction * planet.Radius));
+
+                        // Planar by construction, and the offset is the orbit itself.
+                        Assert.That(moon.Offset.Y, Is.EqualTo(0.0));
+                        Assert.That(moon.Offset.Length, Is.EqualTo(moon.OrbitRadius).Within(1e-9));
+                        Assert.That(
+                            moon.Offset.X,
+                            Is.EqualTo(moon.OrbitRadius * Math.Cos(moon.PhaseAngle)).Within(1e-6));
+                    }
+                }
+            }
+        }
+
+        // #16 — the outermost planet is at 450,000 and a moon adds at most 40,000, so no moon can
+        // start a visit outside the exit volume.
+        [Test]
+        public void Moons_StayInsideExitVolume()
+        {
+            for (ulong galaxySeed = 0; galaxySeed < 200; galaxySeed++)
+            {
+                SolarSystemLayout layout = SolarSystemLayout.Create(galaxySeed, Star(9));
+
+                for (int i = 0; i < layout.Planets.Count; i++)
+                {
+                    SolarPlanet planet = layout.Planets[i];
+
+                    for (int m = 0; m < planet.Moons.Count; m++)
+                    {
+                        Vec3d position = planet.Position + planet.Moons[m].Offset;
+
+                        Assert.That(
+                            SolarSystemLayout.IsOutsideExitVolume(position),
+                            Is.False,
+                            "planet " + i + " moon " + m + " is outside the exit volume at seed " + galaxySeed);
+                    }
+                }
+            }
+        }
+
+        // #17 — the distance scale: true size near the body, then it shrinks with the distance and
+        // stops at a floor ten times smaller than the old 4x enlargement.
+        [Test]
+        public void VisualScale_IsTrueNearAndSmallestFar()
+        {
+            const double radius = 3000.0;
+            double near = SolarSystemConstants.BodyNearRadii * radius;
+            double floor = SolarSystemConstants.BodyFarVisualScale;
+
+            // The floor is the old cap divided by ten: 4 -> 0.4.
+            Assert.That(floor, Is.EqualTo(0.4).Within(1e-12));
+
+            Assert.That(BodyVisualScale.Factor(radius, 0.0), Is.EqualTo(1.0));
+            Assert.That(BodyVisualScale.Factor(radius, near * 0.5), Is.EqualTo(1.0));
+            Assert.That(BodyVisualScale.Factor(radius, near), Is.EqualTo(1.0));
+
+            // Twice the near distance is half the true size, so the drawn angle falls with distance.
+            Assert.That(BodyVisualScale.Factor(radius, near * 2.0), Is.EqualTo(0.5).Within(1e-9));
+            Assert.That(BodyVisualScale.Factor(radius, near / floor), Is.EqualTo(floor).Within(1e-9));
+            Assert.That(BodyVisualScale.Factor(radius, near * 1000.0), Is.EqualTo(floor));
+            Assert.That(BodyVisualScale.Factor(radius, double.PositiveInfinity), Is.EqualTo(floor));
+
+            double previous = 1.0;
+            for (int step = 0; step <= 200; step++)
+            {
+                double distance = near * 2.0 * step / 200.0;
+                double factor = BodyVisualScale.Factor(radius, distance);
+
+                Assert.That(factor, Is.LessThanOrEqualTo(previous), "the factor went up at " + distance);
+                Assert.That(factor, Is.InRange(floor, 1.0));
+                previous = factor;
+            }
+
+            Assert.That(BodyVisualScale.VisualRadius(radius, near * 2.0), Is.EqualTo(radius * 0.5).Within(1e-6));
+            Assert.That(BodyVisualScale.VisualRadius(radius, 1e9), Is.EqualTo(radius * floor).Within(1e-6));
+
+            // A body with no radius cannot be scaled and must not divide by zero.
+            Assert.That(BodyVisualScale.Factor(0.0, 1e6), Is.EqualTo(1.0));
+        }
+
+        // #18 — the two rules together: the moon's offset is drawn at the planet's factor, so the moon
+        // keeps its 4–10 planet radii of room and stays outside the planet's drawn sphere.
+        [Test]
+        public void VisualScale_KeepsMoonsOutsideTheDrawnPlanet()
+        {
+            for (ulong galaxySeed = 0; galaxySeed < 50; galaxySeed++)
+            {
+                SolarSystemLayout layout = SolarSystemLayout.Create(galaxySeed, Star(5));
+
+                for (int i = 0; i < layout.Planets.Count; i++)
+                {
+                    SolarPlanet planet = layout.Planets[i];
+
+                    for (int m = 0; m < planet.Moons.Count; m++)
+                    {
+                        SolarMoon moon = planet.Moons[m];
+
+                        // At range the planet is at its floor, which is where it takes the least room.
+                        double factor = BodyVisualScale.Factor(planet.Radius, 100000.0);
+                        double drawnPlanetRadius = planet.Radius * factor;
+                        double drawnOffset = moon.OrbitRadius * factor;
+                        double drawnMoonRadius = BodyVisualScale.MoonVisualRadius(moon.Radius, 100000.0);
+
+                        Assert.That(
+                            drawnOffset,
+                            Is.GreaterThan(drawnPlanetRadius + drawnMoonRadius),
+                            "planet " + i + " moon " + m + " overlaps its grown planet at seed " + galaxySeed);
+                    }
+                }
+            }
+        }
+
+        // #19 — a moon stays a small fraction of its planet. Far away it is drawn at half its true
+        // ratio; only a craft close to the moon sees it at true size.
+        [Test]
+        public void VisualScale_KeepsMoonsSmallUntilClose()
+        {
+            const double far = 200000.0;
+            double moonFloor = SolarSystemConstants.MoonFarVisualScale;
+
+            for (ulong galaxySeed = 0; galaxySeed < 50; galaxySeed++)
+            {
+                SolarSystemLayout layout = SolarSystemLayout.Create(galaxySeed, Star(6));
+
+                for (int i = 0; i < layout.Planets.Count; i++)
+                {
+                    SolarPlanet planet = layout.Planets[i];
+
+                    for (int m = 0; m < planet.Moons.Count; m++)
+                    {
+                        SolarMoon moon = planet.Moons[m];
+                        double trueRatio = moon.Radius / planet.Radius;
+
+                        // Far from the whole system both bodies are at their floors, so the drawn ratio
+                        // is exactly half the true one: a moon, not a second planet.
+                        Assert.That(
+                            BodyVisualScale.Factor(planet.Radius, far),
+                            Is.EqualTo(SolarSystemConstants.BodyFarVisualScale));
+                        Assert.That(BodyVisualScale.MoonFactor(moon.Radius, far), Is.EqualTo(moonFloor));
+                        Assert.That(
+                            BodyVisualScale.MoonVisualRadius(moon.Radius, far) / BodyVisualScale.VisualRadius(planet.Radius, far),
+                            Is.EqualTo(trueRatio * 0.5).Within(1e-12),
+                            "planet " + i + " moon " + m + " is too large at range, seed " + galaxySeed);
+
+                        // Right beside the moon it is drawn at true size, which is still its true
+                        // fraction of the planet.
+                        Assert.That(
+                            BodyVisualScale.MoonVisualRadius(moon.Radius, 4.0 * moon.Radius),
+                            Is.EqualTo(moon.Radius).Within(1e-9));
+
+                        // At every distance a moon is at most true size and never below its floor.
+                        foreach (double radii in new[] { 2.0, 8.0, 16.0, 32.0, 64.0, 1000.0 })
+                        {
+                            double distance = radii * moon.Radius;
+                            double moonFactor = BodyVisualScale.MoonFactor(moon.Radius, distance);
+
+                            Assert.That(moonFactor, Is.InRange(moonFloor, 1.0));
+                        }
+
+                        // Readable as a moon and not as a planet: far away it is half the true ratio.
+                        Assert.That(trueRatio * 0.5, Is.LessThan(trueRatio));
+                    }
+                }
+            }
+        }
+
+        // #20 — a planet sets no speed limit outside the band where it starts to slow, and it holds
+        // the craft at the orbit radius with a fraction of the wheel's speed.
+        [Test]
+        public void BodySpeed_IsFullOutsideTheBrakeAndHoldsAtOrbit()
+        {
+            const double radius = 3000.0;
+            double brake = SolarSystemConstants.BodyBrakeRadii * radius;
+            double orbit = SolarSystemConstants.BodyOrbitRadii * radius;
+
+            Assert.That(
+                SolarSystemConstants.BodyBrakeRadii,
+                Is.EqualTo(SolarSystemConstants.BodyNearRadii * SolarSystemConstants.BodyBrakeMultiple).Within(1e-12),
+                "the brake must start a fixed multiple of the near radius out");
+            Assert.That(
+                BodyVisualScale.Factor(radius, brake * 1.001),
+                Is.InRange(SolarSystemConstants.BodyFarVisualScale, 1.0),
+                "the brake sits inside the shrinking band, not at the floor");
+            Assert.That(
+                brake,
+                Is.LessThan(SolarSystemConstants.BodyNearRadii / SolarSystemConstants.BodyFarVisualScale * radius),
+                "the brake starts closer than where the drawn size reaches its floor");
+
+            Assert.That(BodySpeedLimit.Fraction(brake * 1.001, radius), Is.EqualTo(1.0));
+            Assert.That(BodySpeedLimit.Fraction(brake * 10.0, radius), Is.EqualTo(1.0));
+            // At the hold radius the fraction is the hold speed, not zero.
+            Assert.That(
+                BodySpeedLimit.Fraction(orbit, radius),
+                Is.EqualTo(SolarSystemConstants.BodyOrbitSpeedFraction).Within(1e-9));
+            Assert.That(
+                BodySpeedLimit.Fraction(orbit * 0.999, radius),
+                Is.EqualTo(SolarSystemConstants.BodyOrbitSpeedFraction).Within(1e-9));
+            Assert.That(
+                BodySpeedLimit.Fraction(orbit * 0.5, radius),
+                Is.EqualTo(SolarSystemConstants.BodyOrbitSpeedFraction).Within(1e-9));
+
+            // Halfway through the band the fraction is the hold speed plus the part of the band left.
+            double mid = (brake + orbit) * 0.5;
+            double floor = SolarSystemConstants.BodyOrbitSpeedFraction;
+            Assert.That(
+                BodySpeedLimit.Fraction(mid, radius),
+                Is.EqualTo(floor + (1.0 - floor) * (mid - orbit) / (brake - orbit)).Within(1e-9));
+
+            // Closer is never faster, and the fraction stays in [0, 1]: it can only slow the craft.
+            double previous = 1.0;
+            for (int step = 0; step <= 200; step++)
+            {
+                double distance = brake * 2.0 + (orbit - brake * 2.0) * (step / 200.0);
+                double fraction = BodySpeedLimit.Fraction(distance, radius);
+
+                Assert.That(fraction, Is.LessThanOrEqualTo(previous), "the fraction went up at " + distance);
+                Assert.That(fraction, Is.InRange(SolarSystemConstants.BodyOrbitSpeedFraction, 1.0));
+                previous = fraction;
+            }
+
+            // No radius and no distance means no limit, and nothing throws.
+            Assert.That(BodySpeedLimit.Fraction(1e6, 0.0), Is.EqualTo(1.0));
+            Assert.That(BodySpeedLimit.Fraction(double.NaN, radius), Is.EqualTo(1.0));
+            Assert.That(
+                BodySpeedLimit.Fraction(0.0, radius),
+                Is.EqualTo(SolarSystemConstants.BodyOrbitSpeedFraction).Within(1e-9));
+        }
+
+        // #21 — the moon band is the same multiple of its near radius, and in system units it is
+        // closer than the planet's: a moon is smaller, so the craft gets closer before it slows.
+        [Test]
+        public void BodySpeed_MoonBrakesLaterAndTighter()
+        {
+            Assert.That(SolarSystemConstants.BodyBrakeRadii, Is.EqualTo(9.6).Within(1e-12));
+            Assert.That(SolarSystemConstants.MoonBrakeRadii, Is.EqualTo(19.2).Within(1e-12));
+            Assert.That(
+                SolarSystemConstants.MoonBrakeRadii,
+                Is.EqualTo(SolarSystemConstants.MoonNearRadii * SolarSystemConstants.BodyBrakeMultiple).Within(1e-12));
+            Assert.That(SolarSystemConstants.BodyOrbitRadii, Is.GreaterThan(1.0), "the orbit band must be outside the body");
+            Assert.That(SolarSystemConstants.MoonOrbitRadii, Is.GreaterThan(1.0));
+
+            for (ulong galaxySeed = 0; galaxySeed < 50; galaxySeed++)
+            {
+                SolarSystemLayout layout = SolarSystemLayout.Create(galaxySeed, Star(8));
+
+                for (int i = 0; i < layout.Planets.Count; i++)
+                {
+                    SolarPlanet planet = layout.Planets[i];
+
+                    for (int m = 0; m < planet.Moons.Count; m++)
+                    {
+                        SolarMoon moon = planet.Moons[m];
+                        double orbit = SolarSystemConstants.MoonOrbitRadii * moon.Radius;
+                        double brake = SolarSystemConstants.MoonBrakeRadii * moon.Radius;
+
+                        // In system units the moon brakes closer than its planet does: it is smaller,
+                        // so the craft gets closer before the speed falls.
+                        Assert.That(
+                            brake,
+                            Is.LessThan(SolarSystemConstants.BodyBrakeRadii * planet.Radius),
+                            "planet " + i + " moon " + m + " brakes farther out than its planet, seed " + galaxySeed);
+                        Assert.That(
+                            orbit,
+                            Is.LessThan(SolarSystemConstants.BodyOrbitRadii * planet.Radius),
+                            "planet " + i + " moon " + m + " is held farther out than its planet, seed " + galaxySeed);
+
+                        // At a hair outside the band the moon sets no fraction at all; a hair inside it
+                        // sets a small one, so the band never starts with a jolt.
+                        Assert.That(
+                            BodySpeedLimit.MoonFraction(brake * 1.001, moon.Radius),
+                            Is.EqualTo(1.0),
+                            "planet " + i + " moon " + m + " brakes outside its band, seed " + galaxySeed);
+                        Assert.That(BodySpeedLimit.MoonFraction(brake * 0.999, moon.Radius), Is.InRange(0.0, 1.0));
+                        Assert.That(
+                            BodySpeedLimit.MoonFraction(orbit * 0.999, moon.Radius),
+                            Is.EqualTo(SolarSystemConstants.BodyOrbitSpeedFraction).Within(1e-9));
+                        Assert.That(
+                            BodySpeedLimit.MoonFraction(orbit * 2.0, moon.Radius),
+                            Is.GreaterThan(0.0),
+                            "planet " + i + " moon " + m + " holds the craft too far out");
+
+                        // The band opens well outside the hold radius, and the distance that decides it
+                        // is the one to the moon, not to its planet.
+                        Assert.That(brake, Is.GreaterThan(orbit));
+                        Assert.That(
+                            BodySpeedLimit.MoonFraction(10.0 * moon.Radius, moon.Radius),
+                            Is.LessThan(BodySpeedLimit.MoonFraction(15.0 * moon.Radius, moon.Radius)),
+                            "planet " + i + " moon " + m + " brakes slower farther out");
+                    }
+                }
+            }
+        }
+
+        // #22 — at the orbit band the craft still moves, at the hold speed. Impact with the body is
+        // not tested here; surface landing covers it.
+        [Test]
+        public void BodySpeed_KeepsMovingAtTheOrbitBand()
+        {
+            const double radius = 3000.0;
+            double orbit = SolarSystemConstants.BodyOrbitRadii * radius;
+
+            Assert.That(
+                BodySpeedLimit.Fraction(orbit, radius),
+                Is.EqualTo(SolarSystemConstants.BodyOrbitSpeedFraction).Within(1e-9),
+                "the craft must keep moving at the orbit band");
+
+            // The hold speed is above zero, so the craft covers less distance but does not stop.
+            Assert.That(SolarSystemConstants.BodyOrbitSpeedFraction, Is.GreaterThan(0.0));
+
+            // The orbit band is outside the drawn body: at 2 radii the planet is drawn at true size.
+            Assert.That(BodyVisualScale.VisualRadius(radius, orbit), Is.EqualTo(radius).Within(1e-9));
+        }
+
+        // #23 — every planet has a surface type and a geography seed, every system shows at least
+        // one Earth-like planet, and the seed is a pure function of the system seed and the index.
+        // A change to the surface rule therefore cannot regenerate a coastline.
+        [Test]
+        public void Layout_PlanetsHaveASurfaceAndAStableGeographySeed()
+        {
+            for (ulong galaxySeed = 0; galaxySeed < 200; galaxySeed++)
+            {
+                SolarSystemLayout layout = SolarSystemLayout.Create(galaxySeed, Star(7));
+                bool anyEarthLike = false;
+
+                for (int i = 0; i < layout.Planets.Count; i++)
+                {
+                    SolarPlanet planet = layout.Planets[i];
+
+                    Assert.That(
+                        planet.Surface == PlanetSurface.Barren || planet.Surface == PlanetSurface.EarthLike,
+                        "planet " + i + " has an unknown surface");
+
+                    Assert.That(
+                        planet.GeographySeed,
+                        Is.EqualTo(SolarSystemLayout.GeographySeedFor(layout.SystemSeed, i)),
+                        "planet " + i + " seed is not a function of the system seed and the index alone");
+
+                    if (planet.Surface == PlanetSurface.EarthLike)
+                    {
+                        anyEarthLike = true;
+                    }
+                }
+
+                Assert.That(anyEarthLike, Is.True, "seed " + galaxySeed + " has no Earth-like planet");
+            }
+        }
+
+        // #24 — the seeds differ between stars and between the planets of one star, so no two
+        // planets share a coastline.
+        [Test]
+        public void Layout_GeographySeedsVary()
+        {
+            SolarSystemLayout first = SolarSystemLayout.Create(Seed, Star(3));
+            SolarSystemLayout second = SolarSystemLayout.Create(Seed, Star(4));
+
+            var seeds = new HashSet<ulong>();
+            for (int i = 0; i < first.Planets.Count; i++)
+            {
+                ulong seed = first.Planets[i].GeographySeed;
+                Assert.That(seed, Is.Not.EqualTo(0UL));
+                Assert.That(seeds.Add(seed), Is.True, "planet " + i + " shares its geography seed");
+            }
+
+            int shared = Math.Min(first.Planets.Count, second.Planets.Count);
+            for (int i = 0; i < shared; i++)
+            {
+                Assert.That(
+                    first.Planets[i].GeographySeed,
+                    Is.Not.EqualTo(second.Planets[i].GeographySeed),
+                    "two stars gave planet " + i + " the same geography seed");
+            }
         }
 
         /// <summary>
