@@ -1,13 +1,14 @@
 # MySky2 — Production Status
 
-**Last updated:** 2026-12-13
+**Last updated:** 2026-12-14
 **Specs:** `mysky2-stage1-spec.md` (Stages 1–5 + rig), `starfield-renderer-spec.md` (Phase 1),
 `solar-system-entry-spec.md` (Stages 6.1–6.2), `planet-geography-spec.md` (implemented),
-`noise4d-spec.md` (not implemented)
+`landing-spec.md` (revision 4, implemented), `noise4d-spec.md` (not implemented)
 **State:** Stages 1–5, the rig, the pixel starfield, solar system entry, moons, the body
-distance scale and Earth-like planet geography are implemented.
-**144 EditMode tests green** (run 2026-12-13). Starfield, solar system entry and the drawn
-bodies are **not yet observed in Play mode**. The 4D noise function is specified only.
+distance scale, Earth-like planet geography and the landing surface space are implemented.
+**160 EditMode tests green** (run 2026-12-14). Starfield, solar system entry, the drawn
+bodies and the surface space are **not yet observed in Play mode**. The 4D noise function is
+specified only.
 
 ---
 
@@ -27,10 +28,10 @@ bodies are **not yet observed in Play mode**. The 4D noise function is specified
 | 6.2 | Body distance scale + moons: `BodyVisualScale`, `SolarMoon`, moons in the layout, per-frame placement | Implemented, green in Core (`Systems` tests); **drawn result not yet observed** |
 | 6.3 | Earth-like geography: `PlanetGeography`, `GradientNoise3`, icosphere, marching triangles, landing projection, land/sea materials | Implemented, green (`Geography` 18, `Systems` 24); **drawn result not yet observed** |
 
-**Suite total: 144 tests, 144 passed, 0 failed, 0 inconclusive, 0 skipped.**
+**Suite total: 160 tests, 160 passed, 0 failed, 0 inconclusive, 0 skipped.**
 Folder counts, verified by attribute count and by `Logs/editmode-results.xml`:
-Coordinates 37, Galaxy 33, Systems 24, Geography 18, Streaming 12, Frames 11, Approach 9.
-The run is dated **2026-12-13** (`total="144" passed="144" failed="0"`), from a batchmode copy
+Coordinates 37, Galaxy 33, Systems 40, Geography 18, Streaming 12, Frames 11, Approach 9.
+The run is dated **2026-12-14** (`total="160" passed="160" failed="0"`), from a batchmode copy
 because the open editor holds the project lock.
 
 The spec specifies 16, 12, 17 and 11 test cases for Stages 2–5; the implementation groups
@@ -40,6 +41,43 @@ spec counts.
 ---
 
 ## 2. What the recent sessions added
+
+### 2.0 Landing: the surface space (2026-12-14, spec `landing-spec.md`)
+
+Core (`MySky2.Core`, no `UnityEngine`):
+
+- `Systems/BodyGravity.cs` — the surface normal and the plane clamp. The pull, fall speed and up
+  blend are removed.
+- `Systems/PlanetOrbit.cs`, `Systems/PlanetOrbitPlace.cs` — the planet-space link: the height band
+  (100 → 1.02 radii, 500 → 1.25 radii), the orbit angle from a tile offset (a 5 km tile on a
+  6,000 km planet is 0.000833 rad), and the orbit place with its parallel-transported tangent frame.
+- `Systems/SurfaceFeatureGrid.cs` — a cell id hashed from the sphere direction it stands for, one
+  shape per land cell, `SurfaceFeature`.
+- `Systems/SolarSystemFrame.cs` — `BuildWithSurface` (a fourth frame under `StarSystem`) and
+  `SurfaceRotation` (yaw-only, world up).
+- `Systems/SolarSystemLayout.cs` — `TryGetNearestBody` (now also gives the radius in km),
+  `ClampToBodyStandoff`, `IsAtPlanetSpaceDoor` (1.25 radii), `IsOutsideSurfaceDoor`, plus the
+  landing constants in `SolarSystemConstants`.
+- `Frames/FrameKind.cs` — `Surface = 3`.
+
+Game (`MySky2.Game`):
+
+- `SolarSystem/SurfaceLayer.cs` — a separate camera that copies the main pose, clears depth and
+  draws a 3x3 window of 500-unit patches of low-poly shapes; `SurfaceFeature.shader`.
+- `Rig/SystemEntryController.cs` — the `Planet` state between system flight and the surface: it
+  enters at 1.25 radii, flies the tile camera in the flat tiled space, draws the tile layer in the
+  surface render space, places the main camera from the tile camera through `PlanetOrbit` (normal
+  up, heading kept), and leaves when the player climbs past height 500 back to system flight. The `Surface` state is kept for
+  the later `L` move. System flight keeps world up.
+- `Rig/GalaxyDebugDriver.cs` — the surface render origin and 1,000:1 render scale, the `L` key, the
+  surface wheel scale, and the debug frame keys off in planet space and on the surface.
+- `Rig/FlycamInput.cs` — an up axis under the stored yaw and pitch (world up now; the normal-up
+  path is kept for later).
+- `SolarSystem/SystemBodyView.cs` — positions and radii re-derived each frame, so a landing moves
+  and rescales the bodies without rebuilding a mesh; `SetUnitsPerSystemUnit`, `GeographyOf`.
+
+The look is not observed: it needs Play mode. The tiles are a fake overlay on the planet's flat
+colour, and the surface coast does not exactly match the globe's.
 
 ### 2.1 Star approach and solar system entry (2026-12-02, commit `15ff451f`)
 

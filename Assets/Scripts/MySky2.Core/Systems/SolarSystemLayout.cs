@@ -254,6 +254,142 @@ namespace MySky2.Core.Systems
         }
 
         /// <summary>
+        /// The body whose surface is nearest to the craft, as a distance from its surface
+        /// (spec: landing-spec.md §1). Planets and moons are tested; the star never is. A moon that
+        /// the craft is above is therefore nearer than its planet.
+        ///
+        /// <para>
+        /// <paramref name="radiusKm"/> is the body's physical radius in kilometres: a planet is
+        /// <see cref="SolarSystemConstants.PlanetRadiusKm"/>, and a moon is that times its radius
+        /// fraction of its planet.
+        /// </para>
+        /// </summary>
+        public bool TryGetNearestBody(
+            in Vec3d systemPosition,
+            out Vec3d centre,
+            out double radius,
+            out double radiusKm)
+        {
+            bool found = false;
+            double best = 0.0;
+            centre = Vec3d.Zero;
+            radius = 0.0;
+            radiusKm = 0.0;
+
+            for (int i = 0; i < planets.Length; i++)
+            {
+                SolarPlanet planet = planets[i];
+                Consider(
+                    planet.Position,
+                    planet.Radius,
+                    SolarSystemConstants.PlanetRadiusKm,
+                    systemPosition,
+                    ref found,
+                    ref best,
+                    ref centre,
+                    ref radius,
+                    ref radiusKm);
+
+                for (int m = 0; m < planet.Moons.Count; m++)
+                {
+                    SolarMoon moon = planet.Moons[m];
+                    double moonKm = SolarSystemConstants.PlanetRadiusKm * (moon.Radius / planet.Radius);
+                    Consider(
+                        planet.Position + moon.Offset,
+                        moon.Radius,
+                        moonKm,
+                        systemPosition,
+                        ref found,
+                        ref best,
+                        ref centre,
+                        ref radius,
+                        ref radiusKm);
+                }
+            }
+
+            return found;
+        }
+
+        /// <summary>
+        /// Holds the craft at least <see cref="SolarSystemConstants.BodyMinStandoffRadii"/> radii, or
+        /// <see cref="SolarSystemConstants.BodyMinStandoffSystemUnits"/>, from a body's centre. The
+        /// direction is kept, so the craft slides along the surface instead of stopping dead.
+        /// </summary>
+        public static Vec3d ClampToBodyStandoff(in Vec3d systemPosition, in Vec3d bodyCentre, double bodyRadius)
+        {
+            double min = bodyRadius * SolarSystemConstants.BodyMinStandoffRadii;
+            if (min < SolarSystemConstants.BodyMinStandoffSystemUnits)
+            {
+                min = SolarSystemConstants.BodyMinStandoffSystemUnits;
+            }
+
+            Vec3d offset = systemPosition - bodyCentre;
+            if (!(offset.SqrLength < min * min))
+            {
+                return systemPosition;
+            }
+
+            Vec3d direction = offset.Normalized;
+            if (direction.SqrLength == 0.0)
+            {
+                direction = new Vec3d(0.0, 0.0, 1.0);
+            }
+
+            return bodyCentre + direction * min;
+        }
+
+        /// <summary>
+        /// True while the craft is close enough to a body to enter its planet space
+        /// (spec: landing-spec.md §1). The craft enters and leaves at the same distance; the small
+        /// tolerance stops a boundary rounding from missing the door.
+        /// </summary>
+        public static bool IsAtPlanetSpaceDoor(double distanceFromCentre, double bodyRadius)
+        {
+            return distanceFromCentre <= bodyRadius * SolarSystemConstants.PlanetSpaceEnterRadii * (1.0 + 1e-9);
+        }
+
+        /// <summary>
+        /// True once the craft is far enough from a body to leave its surface space. The eye height
+        /// sets a floor, so a moon smaller than the eye height can still be left.
+        /// </summary>
+        public static bool IsOutsideSurfaceDoor(double distanceFromCentre, double bodyRadius)
+        {
+            double exit = bodyRadius * SolarSystemConstants.SurfaceExitRadii;
+            double clear = bodyRadius + SolarSystemConstants.SurfaceEyeHeight * 1.5;
+            if (clear > exit)
+            {
+                exit = clear;
+            }
+
+            return distanceFromCentre > exit;
+        }
+
+        /// <summary>One candidate body in <see cref="TryGetNearestBody"/>: nearest surface wins.</summary>
+        private static void Consider(
+            in Vec3d position,
+            double bodyRadius,
+            double bodyRadiusKm,
+            in Vec3d systemPosition,
+            ref bool found,
+            ref double best,
+            ref Vec3d centre,
+            ref double radius,
+            ref double radiusKm)
+        {
+            double distance = Vec3d.Distance(systemPosition, position) - bodyRadius;
+            if (found && !(distance < best))
+            {
+                return;
+            }
+
+            found = true;
+            best = distance;
+            centre = position;
+            radius = bodyRadius;
+            radiusKm = bodyRadiusKm;
+        }
+
+        /// <summary>
         /// Fraction of viewport height the star subtends at the standoff, for a given vertical FOV
         /// (spec §5.4): <c>atan(R / d) / tan(fovY / 2)</c>.
         /// </summary>

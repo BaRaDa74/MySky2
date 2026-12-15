@@ -245,6 +245,13 @@ namespace MySky2.Game.Rig
         {
             get
             {
+                // The surface and planet spaces are anchored on the landed body's centre, at the
+                // surface scale.
+                if (entry != null && (entry.InSurface || entry.InPlanet))
+                {
+                    return entry.SurfaceRenderAnchor;
+                }
+
                 if (entry != null && entry.InSystemSpace)
                 {
                     return entry.RenderAnchor;
@@ -439,9 +446,19 @@ namespace MySky2.Game.Rig
                 FacingAngleDegrees = double.PositiveInfinity;
                 // The planets and the moons slow the craft near their orbit bands with a fraction of
                 // the same speed scale: one path, and it can only make the craft slower.
-                flycam.SpeedScale = playerState.Frame == FrameKind.StarSystem
-                    ? (float)(SolarSystemConstants.SystemSpeedPerWheelUnit * entry.BodySpeedFraction)
-                    : 1f;
+                if (playerState.Frame == FrameKind.StarSystem)
+                {
+                    flycam.SpeedScale = (float)(SolarSystemConstants.SystemSpeedPerWheelUnit * entry.BodySpeedFraction);
+                }
+                else if (playerState.Frame == FrameKind.Surface)
+                {
+                    // One wheel unit is one surface unit per second: wheel 100 is 100 units/s.
+                    flycam.SpeedScale = (float)SolarSystemConstants.SurfaceSpeedPerWheelUnit;
+                }
+                else
+                {
+                    flycam.SpeedScale = 1f;
+                }
                 entryArmed = false;
                 return;
             }
@@ -567,6 +584,19 @@ namespace MySky2.Game.Rig
                 return;
             }
 
+            // The land key. It works in the system space near a body and on the surface itself.
+            if (keyboard.lKey.wasPressedThisFrame)
+            {
+                entry.HandleLandKey();
+            }
+
+            // No debug jump from the surface or planet space: the spaces are a chain, and the only
+            // way out is the way in, by place (spec: landing-spec.md §1).
+            if (entry.InSurface || entry.InPlanet)
+            {
+                return;
+            }
+
             if (keyboard.f1Key.wasPressedThisFrame)
             {
                 // F1 inside a system is the debug exit, and it must go through the real exit path so
@@ -648,14 +678,35 @@ namespace MySky2.Game.Rig
             SetGalaxyAbsolute(new Vec3d(half, half, half));
         }
 
-        /// <summary>Maps an absolute galaxy position into camera-local float space.</summary>
+        /// <summary>
+        /// Render units per system unit in the active space: 0.001 (galaxy units) in the galaxy and
+        /// the system, 1 on the surface. Every render position and radius uses it.
+        /// </summary>
+        public double RenderUnitsPerSystemUnit
+        {
+            get
+            {
+                return entry != null && (entry.InSurface || entry.InPlanet)
+                    ? SolarSystemConstants.SurfaceUnitsPerSystemUnit
+                    : SolarSystemConstants.GalaxyUnitsPerSystemUnit;
+            }
+        }
+
+        /// <summary>
+        /// Maps an absolute galaxy position into camera-local float space. The surface space
+        /// multiplies the offset by 1,000, so a 3,000-unit planet is 3,000 render units there.
+        /// </summary>
         public Vector3 ToRenderSpace(in Vec3d absoluteUnits)
         {
             Vec3d origin = RenderOriginInAbsoluteUnits;
+            double scale = entry != null && (entry.InSurface || entry.InPlanet)
+                ? SolarSystemConstants.SurfaceUnitsPerGalaxyUnit
+                : 1.0;
+
             return new Vector3(
-                (float)(absoluteUnits.X - origin.X),
-                (float)(absoluteUnits.Y - origin.Y),
-                (float)(absoluteUnits.Z - origin.Z));
+                (float)((absoluteUnits.X - origin.X) * scale),
+                (float)((absoluteUnits.Y - origin.Y) * scale),
+                (float)((absoluteUnits.Z - origin.Z) * scale));
         }
 
         /// <summary>
@@ -729,6 +780,21 @@ namespace MySky2.Game.Rig
             {
                 flycam.ControlLocked = locked;
             }
+        }
+
+        /// <summary>
+        /// Sets the up axis of the craft's camera and re-places it. The planet space passes the
+        /// surface normal under the craft, so the camera's up is the ground's up and it orbits the
+        /// body; the galaxy, the glide and the flat surface space pass world up.
+        /// </summary>
+        internal void SetCameraUpAxis(Vector3 worldUp)
+        {
+            if (flycam != null)
+            {
+                flycam.SetUpAxis(worldUp);
+            }
+
+            ApplyCameraTransform();
         }
 
         /// <summary>Writes a facing back into the flycam, so control returns looking where the glide ended.</summary>

@@ -179,5 +179,94 @@ namespace MySky2.Core.Systems
 
         /// <summary>Galaxy units of one system unit, for display.</summary>
         public const double GalaxyUnitsPerSystemUnit = 1.0 / StarSystemUnitsPerGalaxyUnit;
+
+        // --- Landing (spec: landing-spec.md) -------------------------------------------------
+
+        /// <summary>
+        /// Body radii. The bottom of the planet-space height band: the surface at eye height. It is
+        /// the same as <see cref="BodyMinStandoffRadii"/>.
+        /// </summary>
+        public const double SurfaceEnterRadii = 1.02;
+
+        /// <summary>
+        /// Body radii. The craft leaves the surface space outside this distance.
+        /// </summary>
+        public const double SurfaceExitRadii = 1.25;
+
+        /// <summary>
+        /// Body radii. The craft enters and leaves planet space at this distance. It is the same as
+        /// <see cref="SurfaceExitRadii"/>, so the top of the height band is the atmosphere edge.
+        /// </summary>
+        public const double PlanetSpaceEnterRadii = 1.25;
+
+        /// <summary>Surface units per system unit. One surface unit is one system unit.</summary>
+        public const double SurfaceUnitsPerSystemUnit = 1.0;
+
+        /// <summary>
+        /// Render units per galaxy unit in the surface space: 1,000, so a 3,000-unit planet is
+        /// 3,000 render units and a feature 100 units tall is visible at eye height.
+        /// </summary>
+        public const double SurfaceUnitsPerGalaxyUnit = StarSystemUnitsPerGalaxyUnit * SurfaceUnitsPerSystemUnit;
+
+        /// <summary>Surface units. Side of one tile patch in the 3x3 window.</summary>
+        public const double SurfacePatchSize = 500.0;
+
+        /// <summary>Kilometres. Side of one tile (one patch) on the body.</summary>
+        public const double SurfaceTileSizeKm = 5.0;
+
+        /// <summary>Surface units per kilometre: a 500-unit tile is 5 km, so 1 unit is 10 m.</summary>
+        public const double SurfaceUnitsPerKm = SurfacePatchSize / SurfaceTileSizeKm;
+
+        /// <summary>Kilometres. Physical radius of every planet. A moon is smaller by its radius fraction.</summary>
+        public const double PlanetRadiusKm = 6000.0;
+
+        /// <summary>Surface units. Bottom of the planet-space height band: on the tile plane at 1.02 radii.</summary>
+        public const double PlanetSpaceHeightMin = 100.0;
+
+        /// <summary>Surface units. Top of the planet-space height band: at 1.25 radii, where the craft leaves.</summary>
+        public const double PlanetSpaceHeightMax = 500.0;
+
+
+        /// <summary>Patches per row of the window: 3, so the player is always over the centre patch.</summary>
+        public const int SurfaceWindowPatches = 3;
+
+        /// <summary>Surface units. Side of one feature cell; one shape per land cell.</summary>
+        public const double SurfaceCellSize = 50.0;
+
+        /// <summary>Surface units. Height of the shortest surface feature.</summary>
+        public const double SurfaceFeatureMinHeight = 5.0;
+
+        /// <summary>Surface units. Height of the tallest surface feature.</summary>
+        public const double SurfaceFeatureMaxHeight = 40.0;
+
+        /// <summary>Surface units. Width of the narrowest surface feature.</summary>
+        public const double SurfaceFeatureMinWidth = 10.0;
+
+        /// <summary>Surface units. Width of the widest surface feature.</summary>
+        public const double SurfaceFeatureMaxWidth = 30.0;
+
+        /// <summary>
+        /// Surface units. Height the craft holds above the flat ground plane in the surface space.
+        /// The plane is what the tiles are drawn on, so this is the height the eye sees.
+        /// </summary>
+        public const double SurfaceEyeHeight = 100.0;
+
+        /// <summary>Surface units. Far clip of the surface camera: the 1,500-unit window plus margin.</summary>
+        public const double SurfaceCameraFarClip = 2000.0;
+
+        /// <summary>
+        /// Surface units per second per wheel unit. One wheel unit is one surface unit per second,
+        /// so wheel 100 is 100 units/s, i.e. about one patch every 5 seconds.
+        /// </summary>
+        public const double SurfaceSpeedPerWheelUnit = 1.0;
+
+        /// <summary>Body radii. The least distance from a body centre the clamp allows.</summary>
+        public const double BodyMinStandoffRadii = 1.02;
+
+        /// <summary>
+        /// System units. Floor of the standoff, so a small moon still keeps the near clip clear of
+        /// its surface.
+        /// </summary>
+        public const double BodyMinStandoffSystemUnits = 400.0;
     }
 }

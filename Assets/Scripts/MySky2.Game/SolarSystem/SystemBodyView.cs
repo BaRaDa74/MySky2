@@ -62,6 +62,19 @@ namespace MySky2.Game.SolarSystem
         private readonly Mesh mesh;
         private readonly Material material;
         private readonly Shader bodyShader;
+
+        /// <summary>
+        /// Converts an absolute galaxy point to the render space the bodies are drawn in. Kept so
+        /// <see cref="PlaceBodies"/> can re-derive every position when the render origin or scale
+        /// changes, which is what a landing does.
+        /// </summary>
+        private System.Func<Vec3d, Vector3> toRenderSpace;
+
+        /// <summary>
+        /// Render units per system unit: 0.001 (galaxy units) in the system space, 1 on the
+        /// surface. Every drawn radius is this times the body's true radius.
+        /// </summary>
+        private double renderUnitsPerSystemUnit = SolarSystemConstants.GalaxyUnitsPerSystemUnit;
         private readonly MeshRenderer starRenderer;
         private readonly MeshRenderer proxyRenderer;
 
@@ -105,8 +118,14 @@ namespace MySky2.Game.SolarSystem
             /// <summary>Render space, and fixed for the visit: the orbit point of a planet.</summary>
             public Vector3 Position;
 
-            /// <summary>Render space, true size. Moons only: offset from the planet's centre.</summary>
-            public Vector3 Offset;
+            /// <summary>System units from the planet's centre. Moons only; zero for a planet.</summary>
+            public Vec3d SystemOffset;
+
+            /// <summary>System units from the star: the body's place, in the units the layout uses.</summary>
+            public Vec3d SystemPosition;
+
+            /// <summary>System units. The body's true radius, which the drawn size is derived from.</summary>
+            public double SystemRadius;
 
             /// <summary>Render units. True radius of the body; the built-in sphere is half a unit across.</summary>
             public float TrueRadius;
@@ -239,6 +258,8 @@ namespace MySky2.Game.SolarSystem
                 return;
             }
 
+            this.toRenderSpace = toRenderSpace;
+
             if (options == null)
             {
                 options = new PlanetGeographyOptions();
@@ -316,6 +337,8 @@ namespace MySky2.Game.SolarSystem
                     MeshRadius = meshRadius,
                     Surface = surfaceType,
                     Geography = geography,
+                    SystemPosition = planet.Position,
+                    SystemRadius = planet.Radius,
                 };
 
                 Place(body, body.Position);
@@ -349,10 +372,9 @@ namespace MySky2.Game.SolarSystem
                         FarScale = SolarSystemConstants.MoonFarVisualScale,
                         BrakeRadii = SolarSystemConstants.MoonBrakeRadii,
                         OrbitRadii = SolarSystemConstants.MoonOrbitRadii,
-                        Offset = new Vector3(
-                            (float)(moon.Offset.X * unitsPerSystemUnit),
-                            (float)(moon.Offset.Y * unitsPerSystemUnit),
-                            (float)(moon.Offset.Z * unitsPerSystemUnit)),
+                        SystemPosition = planets[i].SystemPosition,
+                        SystemOffset = moon.Offset,
+                        SystemRadius = moon.Radius,
                     };
 
                     Place(body, body.Position);
@@ -395,6 +417,16 @@ namespace MySky2.Game.SolarSystem
             for (int i = 0; i < planets.Count; i++)
             {
                 Body planet = planets[i];
+
+                // Re-derived every frame: a landing changes the render origin and the render scale,
+                // and that must move and resize the bodies without rebuilding any mesh.
+                if (toRenderSpace != null)
+                {
+                    planet.Position = toRenderSpace(planet.SystemPosition);
+                }
+
+                planet.TrueRadius = (float)(planet.SystemRadius * renderUnitsPerSystemUnit);
+
                 float distance = Vector3.Distance(cameraRenderPosition, planet.Position);
 
                 RefineCoast(planet, distance);
@@ -414,7 +446,12 @@ namespace MySky2.Game.SolarSystem
                 Body moon = moons[m];
                 Body planet = planets[moon.PlanetIndex];
 
-                Vector3 position = planet.Position + moon.Offset * planet.Scale;
+                Vec3d orbitPoint = planet.SystemPosition + moon.SystemOffset * planet.Scale;
+                Vector3 position = toRenderSpace != null ? toRenderSpace(orbitPoint) : planet.Position;
+
+                moon.Position = position;
+                moon.TrueRadius = (float)(moon.SystemRadius * renderUnitsPerSystemUnit);
+
                 float distance = Vector3.Distance(cameraRenderPosition, position);
 
                 moon.Scale = ScaleFor(moon, distance);
@@ -444,6 +481,32 @@ namespace MySky2.Game.SolarSystem
             {
                 proxyRenderer.enabled = visible;
             }
+        }
+
+        /// <summary>
+        /// Render units per system unit. The system space draws at galaxy units (0.001), the surface
+        /// space at one surface unit per system unit (1). Every drawn radius follows on the next
+        /// <see cref="PlaceBodies"/>, so nothing is rebuilt.
+        /// </summary>
+        public void SetUnitsPerSystemUnit(double unitsPerSystemUnit)
+        {
+            if (!(unitsPerSystemUnit > 0.0) || double.IsInfinity(unitsPerSystemUnit))
+            {
+                return;
+            }
+
+            renderUnitsPerSystemUnit = unitsPerSystemUnit;
+        }
+
+        /// <summary>The geography of one planet, or null for a barren body. The surface space samples it.</summary>
+        public PlanetGeography GeographyOf(int planetIndex)
+        {
+            if (planetIndex < 0 || planetIndex >= planets.Count)
+            {
+                return null;
+            }
+
+            return planets[planetIndex].Geography;
         }
 
         /// <summary>Hides or shows the planets and their moons; the exit hides them, the entry builds them.</summary>

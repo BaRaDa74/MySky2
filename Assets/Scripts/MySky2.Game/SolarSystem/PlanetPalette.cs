@@ -27,26 +27,29 @@ namespace MySky2.Game.SolarSystem
         };
 
         /// <summary>
-        /// Sea colours for an Earth-like planet, one per planet index. Muted like the rest: the sea
-        /// is a dark blue-grey, not the saturated wireframe cyan.
+        /// Sea colours for an Earth-like planet, one per planet index. A muted blue-grey: still
+        /// darker than the land, but as bright as it can be and keep the sea readable.
         /// </summary>
         private static readonly Color[] SeaPalette =
         {
-            new Color(0.18f, 0.28f, 0.34f),
-            new Color(0.16f, 0.26f, 0.34f),
-            new Color(0.20f, 0.30f, 0.33f),
-            new Color(0.15f, 0.25f, 0.36f),
-            new Color(0.17f, 0.27f, 0.31f),
+            new Color(0.38f, 0.52f, 0.62f),
+            new Color(0.36f, 0.50f, 0.62f),
+            new Color(0.40f, 0.54f, 0.60f),
+            new Color(0.34f, 0.48f, 0.64f),
+            new Color(0.37f, 0.51f, 0.58f),
         };
 
-        /// <summary>Land colours for an Earth-like planet: muted green and dry brown per index.</summary>
+        /// <summary>
+        /// Land colours for an Earth-like planet: muted green and dry brown per index. The lit side
+        /// has about the same brightness as a barren planet's lit side, so the two read as one set.
+        /// </summary>
         private static readonly Color[] LandPalette =
         {
-            new Color(0.30f, 0.38f, 0.25f),
-            new Color(0.36f, 0.38f, 0.27f),
-            new Color(0.40f, 0.37f, 0.26f),
-            new Color(0.31f, 0.36f, 0.29f),
-            new Color(0.38f, 0.36f, 0.24f),
+            new Color(0.60f, 0.68f, 0.46f),
+            new Color(0.66f, 0.68f, 0.46f),
+            new Color(0.70f, 0.66f, 0.46f),
+            new Color(0.60f, 0.66f, 0.50f),
+            new Color(0.68f, 0.64f, 0.44f),
         };
 
         /// <summary>Entries in the table: one per planet index a system can have.</summary>
