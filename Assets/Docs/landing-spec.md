@@ -40,15 +40,14 @@ the layers. The tile camera moves over the tiles; the tiles never move.
 
 ## 4. The surface camera
 
-- The camera is the scene's `Tile Camera`, found by name. If the scene has none, one camera
-  object is made with the same settings.
-- Camera Y = world up. It takes the craft's eye position every frame, and turns it into yaw about
-  world +Y (mouse X) and pitch about its right axis (mouse Y), with no roll. Pitch is clamped to
+- The camera is the scene's `Tile Camera`, owned by `TileCameraController`. It is the player in
+  the flat tile space and never leaves the area over `tile4` of the fixed `Tile space` rig.
+- Camera Y = world up. Its rotation comes from the shared `FlycamInput`: yaw about world +Y
+  (mouse X) and pitch about its right axis (mouse Y), with no roll. Pitch is clamped to
   ±`MaxPitchDegrees` (89°). Both spaces share one look input, so the craft always moves where the
   camera points.
-- A made camera uses Clear Flags = Depth, depth above the main camera, culling mask = the `Surface`
-  layer only. The scene camera keeps its own clear flags; the `Surface` layer is added to its mask.
-- Near 0.3, far `SurfaceCameraFarClip` (2,000 surface units) for a made camera.
+- The scene camera keeps its own clear flags; the `Surface` layer is added to its mask. Its depth
+  is set above the main camera.
 - The main camera's mask loses the `Surface` layer while the layer exists, and gets it back on
   dispose, so the tiles are drawn once.
 - Because the layers share no depth, the planet cannot cut the tiles and the tiles cannot cut the
@@ -56,14 +55,24 @@ the layers. The tile camera moves over the tiles; the tiles never move.
 
 ## 5. The tile layer
 
-- A 3x3 window of `SurfacePatchSize` (500) unit patches, rebuilt whole when the craft crosses into
-  a new patch.
+- The rig is the scene object `Tile space`, which never moves. Its origin is the centre of
+  `tile4`, the centre tile of a 3x3 grid. Its nine children, `tile0` to `tile8`, sit at local
+  centres of ±`SurfacePatchSize` (500) units around `tile4`; the code puts them there and creates
+  missing ones. Each tile has one child `Features` object on the `Surface` layer that holds the
+  tile's feature mesh.
+- The tile camera stays over `tile4`: its logical plane place (east, height, south from the
+  landing point) wraps into the tile square, [-250, +250). When it crosses a tile4 edge, its
+  local position snaps to the opposite edge, one tile width away. The tiles themselves never move.
+- Patches are centred: patch `Q` is centred on `Q × SurfacePatchSize` and covers ±250 units. The
+  logical place picks the centre patch; a tile at grid offset `(dx, dz)` shows planet patch
+  `Q + (dx, dz)`. When `Q` changes, the nine feature meshes rebuild. The content of a cell never
+  changes: shape position in the tile mesh is its plane position minus the patch centre.
 - The cell grid is absolute on the plane: `SurfaceCellSize` is 50, so a patch is 10x10 cells.
 - One shape per land cell. `PlanetLocalSurface.IsLandAt` decides; sea cells stay empty. A body with
   no geography (a barren planet, every moon) is all land.
 - A cell's identity is a hash of the quantised sphere direction its centre stands for, mixed with
-  the cell index. So the id names a place on the body, and a shape keeps its place while the
-  window moves.
+  the cell index. So the id names a place on the body, and a shape keeps its place on the body
+  while the content shifts from tile to tile.
 - Shape: a four-sided cone, 5–40 units tall, 10–30 units wide, turned by its own angle, with both
   windings emitted so culling cannot hide it.
 - Light: the same hard two-colour split as `BodySolid`, from the `_StarPosition` global.
@@ -75,10 +84,12 @@ the layers. The tile camera moves over the tiles; the tiles never move.
   flat tiled space with the same controls as everywhere: WASD, mouse yaw and pitch, wheel. Space and
   Ctrl are not used. Height changes only when the player pitches and flies forward or back.
 - **Tile camera rig.** The scene `Tile Camera` carries `TileCameraController`. It owns the player
-  pose in tile space (plane offset, height, world-up facing), reads the shared `FlycamInput` on the
-  main camera (no second input poll), lowers the height band, and places its own transform at the
-  landing point plus the surface frame times the local place. Its inspector mirrors the Core height
-  band, enter radius, tile size, pitch limit and speed factor; the Core constants stay authoritative.
+  pose in tile space (logical plane offset, height, world-up facing), reads the shared `FlycamInput`
+  on the main camera (no second input poll), clamps the height band, and places its own transform
+  inside the fixed `Tile space` rig. The logical offset wraps into the tile4 square for the
+  transform, and stays unwrapped for the orbit camera, the tile content and the doors. Its
+  inspector mirrors the Core height band, enter radius, tile size, pitch limit and speed factor;
+  the Core constants stay authoritative.
 - **Height.** The tile camera height above the tile plane runs from `PlanetSpaceHeightMin` (100) to
   `PlanetSpaceHeightMax` (500). Height 100 maps to 1.02 body radii and height 500 maps to 1.25 body
   radii, linear between. The main camera distance from the body centre is the system radius times
@@ -92,11 +103,12 @@ the layers. The tile camera moves over the tiles; the tiles never move.
   frame is parallel-transported from the landing point, so the tile camera yaw and pitch apply
   unchanged and the heading over the ground stays the same as the camera orbits.
 - **Render space.** Planet space uses the surface render space: the origin is the body's centre
-  and 1 surface unit is 1 render unit. The tile layer draws as it does on the surface. The tile
-  camera sits at the landing point plus the surface frame times the player local place, with the
-  player orientation: its up is always Unity world up and its forward is its own local forward, so
-  it never rolls. The main camera takes its heading from that same orientation. The ground is
-  24–80 units from the camera at the bottom of the band, so the scene near clip is enough.
+  and 1 surface unit is 1 render unit. The tile layer draws on the fixed `Tile space` rig, under
+  the tile camera only. The tile camera's up is always Unity world up and its forward is its own
+  local forward, so it never rolls. The main camera orbits the body from the logical offset and
+  takes its heading from that same orientation; it never looks at the tile rig position. The
+  ground is 24–80 units from the camera at the bottom of the band, so the scene near clip is
+  enough.
 - **Leave.** At height 500 the main camera is at 1.25 radii. The craft returns to system flight when
   the player climbs past 500 (entry starts at 500 and does not leave), a hair outside the door,
   keeping place and facing. System flight keeps world up.
@@ -129,8 +141,8 @@ All in `SolarSystemConstants`. Nothing is typed in the renderer.
 | `Core/Systems/SurfaceFeatureGrid.cs` | cell id from a sphere direction, one feature per land cell |
 | `Core/Systems/SolarSystemFrame.cs` | `BuildWithSurface`, `SurfaceRotation` |
 | `Core/Systems/SolarSystemLayout.cs` | `TryGetNearestBody`, `ClampToBodyStandoff`, the planet-space door, the surface exit |
-| `Game/SolarSystem/TileCameraController.cs` | tile camera as player: tile-space pose, transform, inspector mirrors |
-| `Game/SolarSystem/SurfaceLayer.cs` | tile window, patch meshes |
+| `Game/SolarSystem/TileCameraController.cs` | tile camera as player: logical pose, tile4 wrap, inspector mirrors |
+| `Game/SolarSystem/SurfaceLayer.cs` | fixed tile grid under `Tile space`, tile feature meshes |
 | `Game/SolarSystem/SurfaceFeature.shader` | flat two-colour split by `_StarPosition` |
 | `Game/Rig/SystemEntryController.cs` | `Planet` and `Surface` states, doors, orbit camera placement |
 | `Game/Rig/GalaxyDebugDriver.cs` | render origin and scale, `L` key, surface speed, debug keys off |
@@ -146,5 +158,6 @@ All in `SolarSystemConstants`. Nothing is typed in the renderer.
 - A shape top can poke through a coarse planet face, because there is no depth test between layers.
 - The orbit uses the flat landing frame (local grid). It does not curve the tile plane with the
   planet.
-- In planet space the tiles are drawn from the main camera pose, so the flat tile plane and the
-  rolled planet-bound camera can disagree away from the landing point.
+- The tile camera stays over tile4 and snaps to the opposite edge at a tile crossing. The tile
+  content changes by a whole patch at each crossing; there is no blend. The orbit camera moves
+  smoothly from the logical offset, so the two views agree only by coordinates.

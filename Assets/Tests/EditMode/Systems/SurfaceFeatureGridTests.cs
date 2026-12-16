@@ -33,6 +33,35 @@ namespace MySky2.Core.Tests.Systems
             Assert.That(SurfaceFeatureGrid.CellsPerPatch, Is.EqualTo(10));
         }
 
+        // #1b — centred patches put patch 0 on the landing point and wrap a tile into [-250, +250).
+        [Test]
+        public void CentredPatches_TileThePlaneAroundTile4()
+        {
+            Assert.That(SurfaceFeatureGrid.CentredPatchIndexAt(0.0), Is.EqualTo(0L));
+            Assert.That(SurfaceFeatureGrid.CentredPatchIndexAt(249.9), Is.EqualTo(0L));
+            Assert.That(SurfaceFeatureGrid.CentredPatchIndexAt(-250.0), Is.EqualTo(0L));
+            Assert.That(SurfaceFeatureGrid.CentredPatchIndexAt(250.0), Is.EqualTo(1L));
+            Assert.That(SurfaceFeatureGrid.CentredPatchIndexAt(-250.1), Is.EqualTo(-1L));
+
+            Assert.That(SurfaceFeatureGrid.WrapToTile(0.0), Is.EqualTo(0.0).Within(1e-12));
+            Assert.That(SurfaceFeatureGrid.WrapToTile(125.0), Is.EqualTo(125.0).Within(1e-12));
+            Assert.That(SurfaceFeatureGrid.WrapToTile(-250.0), Is.EqualTo(-250.0).Within(1e-12));
+            Assert.That(SurfaceFeatureGrid.WrapToTile(250.0), Is.EqualTo(-250.0).Within(1e-12));
+            Assert.That(SurfaceFeatureGrid.WrapToTile(500.0), Is.EqualTo(0.0).Within(1e-12));
+            Assert.That(SurfaceFeatureGrid.WrapToTile(-375.0), Is.EqualTo(125.0).Within(1e-12));
+
+            Assert.That(SurfaceFeatureGrid.FirstCellOfCentredPatch(0), Is.EqualTo(-5L));
+            Assert.That(SurfaceFeatureGrid.FirstCellOfCentredPatch(1), Is.EqualTo(5L));
+            Assert.That(SurfaceFeatureGrid.FirstCellOfCentredPatch(-1), Is.EqualTo(-15L));
+
+            // A centred patch holds 10 whole cells, on the same absolute cell grid.
+            long first = SurfaceFeatureGrid.FirstCellOfCentredPatch(2);
+            Assert.That(first, Is.EqualTo(15L));
+            Assert.That(SurfaceFeatureGrid.CellIndexAt(2 * 500.0 - 250.0), Is.EqualTo(first));
+            Assert.That(SurfaceFeatureGrid.CellIndexAt(2 * 500.0 + 250.0) - first,
+                Is.EqualTo(SurfaceFeatureGrid.CellsPerPatch));
+        }
+
         // #2 — the same cell is the same feature, and two cells are not the same feature.
         [Test]
         public void OneCell_GivesOneStableFeature()

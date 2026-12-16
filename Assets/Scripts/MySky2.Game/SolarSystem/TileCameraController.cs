@@ -6,18 +6,32 @@ namespace MySky2.Game.SolarSystem
 {
     /// <summary>
     /// The tile camera as the player object in the flat tiled space (spec: landing-spec.md §6).
-    /// It owns the place (plane offset and height) and facing in tile space, reads the shared
-    /// <see cref="FlycamInput"/> on the main camera, and puts its own transform at the landing
-    /// point plus the surface frame times the local place. World up is Unity world up and forward
-    /// is its own local forward, so it never rolls.
+    /// It owns the logical place (the unwrapped plane offset from the landing point and the height)
+    /// and facing in tile space, reads the shared <see cref="FlycamInput"/> on the main camera, and
+    /// puts its own transform inside the centre tile of the fixed <c>Tile Space</c> rig.
+    /// World up is Unity world up and forward is its own local forward, so it never rolls.
+    ///
+    /// <para>
+    /// The rig never moves. The camera stays over tile4: its local place is the logical offset
+    /// wrapped into the tile square, so when it crosses a tile4 edge it snaps to the opposite edge.
+    /// The tiles and the orbit camera read the logical offset, so the camera move looks continuous.
+    /// </para>
     ///
     /// <para>
     /// It holds no frames, doors or orbit: <see cref="SystemEntryController"/> keeps those, asks
-    /// this component for the local place and facing, and places the main camera from them.
+    /// this component for the logical place and facing, and places the main camera from them.
     /// </para>
     /// </summary>
     public sealed class TileCameraController : MonoBehaviour
     {
+        private const string TileSpaceName = "Tile space";
+
+        [Header("Tile space rig")]
+        [Tooltip(
+            "The fixed Tile space object. Its origin is the centre of tile4, the tile the camera " +
+            "stays over. When empty, the parent object is used.")]
+        [SerializeField] private Transform tileSpace;
+
         [Header("Shared input")]
         [Tooltip(
             "The FlycamInput on the main camera. The tile space reuses it: no second input poll " +
@@ -45,17 +59,21 @@ namespace MySky2.Game.SolarSystem
 
         private Camera viewCamera;
         private bool active;
-        private Vector3 landingRender;
-        private Quaternion surfaceFrame = Quaternion.identity;
-        private Vector3 localPosition;
+
+        // The player's unwrapped place on the planet plane: +X is east, +Y is the height, +Z is
+        // south. It starts at the landing point and drives the orbit camera and the tile content.
+        private Vector3 logicalPosition;
         private Quaternion rotation = Quaternion.identity;
         private double requestedHeight;
 
         /// <summary>True while the tile camera is the player object in tile space.</summary>
         public bool Active { get { return active; } }
 
-        /// <summary>The player place in the surface frame: +X is east, +Y is the height, +Z is south.</summary>
-        public Vector3 LocalPosition { get { return localPosition; } }
+        /// <summary>
+        /// The logical player place from the landing point: +X is east, +Y is the height, +Z is
+        /// south. It is never wrapped, so the orbit camera moves smoothly across tile edges.
+        /// </summary>
+        public Vector3 LocalPosition { get { return logicalPosition; } }
 
         /// <summary>The tile camera facing in world axes: Unity world up and its own local forward.</summary>
         public Quaternion Rotation { get { return rotation; } }
@@ -96,22 +114,51 @@ namespace MySky2.Game.SolarSystem
         }
 
         /// <summary>
-        /// Starts tile-space control at a landing. <paramref name="landingRender"/> is the landing
-        /// point in render space, <paramref name="surfaceFrame"/> is the surface frame in world axes,
-        /// and <paramref name="localPosition"/> is the player place in that frame.
+        /// The fixed tile rig. It is the serialized object, else this object's parent, else the
+        /// scene object named <c>Tile space</c>; one is created when the scene has none.
         /// </summary>
-        public void Begin(
-            Vector3 landingRender,
-            Quaternion surfaceFrame,
-            Vector3 localPosition,
-            Quaternion rotation)
+        public Transform TileSpace
         {
-            this.landingRender = landingRender;
-            this.surfaceFrame = surfaceFrame;
-            this.localPosition = localPosition;
+            get
+            {
+                if (tileSpace == null)
+                {
+                    tileSpace = transform.parent;
+                }
+
+                if (tileSpace == null)
+                {
+                    GameObject found = GameObject.Find(TileSpaceName);
+                    if (found != null)
+                    {
+                        tileSpace = found.transform;
+                    }
+                }
+
+                if (tileSpace == null)
+                {
+                    tileSpace = new GameObject(TileSpaceName).transform;
+                }
+
+                return tileSpace;
+            }
+        }
+
+        /// <summary>
+        /// Starts tile-space control at a landing. <paramref name="localPosition"/> is the logical
+        /// player place in the surface frame, and <paramref name="rotation"/> is the world facing.
+        /// The tile rig itself never moves: it only takes identity rotation and unit scale.
+        /// </summary>
+        public void Begin(Vector3 localPosition, Quaternion rotation)
+        {
+            this.logicalPosition = localPosition;
             this.rotation = rotation;
             requestedHeight = localPosition.y;
             active = true;
+
+            Transform space = TileSpace;
+            space.rotation = Quaternion.identity;
+            space.localScale = Vector3.one;
 
             if (flycam == null)
             {
@@ -129,8 +176,9 @@ namespace MySky2.Game.SolarSystem
         }
 
         /// <summary>
-        /// Advances the tile-space player from the shared flycam input, clamps the height to the
-        /// Core band, and places the transform. The driver does not move the player in planet space.
+        /// Advances the logical player place from the shared flycam input, clamps the height to the
+        /// Core band, and places the transform inside tile4. The driver does not move the player in
+        /// planet space.
         /// </summary>
         public void Tick(float deltaTime)
         {
@@ -149,20 +197,19 @@ namespace MySky2.Game.SolarSystem
                 Vector3 move = flycam.MoveDirection;
                 if (move.sqrMagnitude > 0f && flycam.SpeedUnitsPerSecond > 0f)
                 {
-                    // The flycam gives the move in world space; the flat tile space uses the
-                    // surface frame (world up, yaw only), so re-express the move there.
-                    Vector3 localDirection = Quaternion.Inverse(surfaceFrame) * move;
-                    localPosition += localDirection * (flycam.SpeedUnitsPerSecond * deltaTime);
+                    // The tile plane is world-aligned and world-up, so the flycam's world move is
+                    // the logical move too.
+                    logicalPosition += move * (flycam.SpeedUnitsPerSecond * deltaTime);
                 }
 
                 rotation = flycam.Rotation;
             }
 
-            requestedHeight = localPosition.y;
+            requestedHeight = logicalPosition.y;
             float height = (float)PlanetOrbit.ClampHeight(requestedHeight);
-            if (height != localPosition.y)
+            if (height != logicalPosition.y)
             {
-                localPosition.y = height;
+                logicalPosition.y = height;
             }
 
             Place();
@@ -174,7 +221,7 @@ namespace MySky2.Game.SolarSystem
         /// </summary>
         public void Follow(Vector3 localPosition, Quaternion rotation)
         {
-            this.localPosition = localPosition;
+            this.logicalPosition = localPosition;
             this.rotation = rotation;
             requestedHeight = localPosition.y;
             active = true;
@@ -194,7 +241,15 @@ namespace MySky2.Game.SolarSystem
 
         private void Place()
         {
-            transform.SetPositionAndRotation(landingRender + surfaceFrame * localPosition, rotation);
+            // The camera stays over tile4: the logical offset wraps into the centred tile square, so
+            // a crossing of the tile edge puts the camera on the opposite edge, one tile away.
+            Vector3 local = new Vector3(
+                (float)SurfaceFeatureGrid.WrapToTile(logicalPosition.x),
+                logicalPosition.y,
+                (float)SurfaceFeatureGrid.WrapToTile(logicalPosition.z));
+
+            Transform space = TileSpace;
+            transform.SetPositionAndRotation(space.TransformPoint(local), rotation);
         }
     }
 }

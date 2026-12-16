@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using MySky2.Core.Coordinates;
 using MySky2.Core.Geography;
 using MySky2.Core.Systems;
 using UnityEngine;
@@ -9,15 +8,17 @@ namespace MySky2.Game.SolarSystem
 {
     /// <summary>
     /// The flat tile layer of a landing (spec: landing-spec.md §4, §5): the scene's <c>Tile Camera</c>
-    /// draws a 3x3 window of feature patches. The camera moves over the tiles; the tiles never move.
-    /// <see cref="TileCameraController"/> owns the tile camera transform; this layer turns its draw
-    /// on and off and keeps the window under the craft.
+    /// draws a fixed 3x3 grid of tile objects under <c>Tile space</c>. The camera stays over the
+    /// centre tile (tile4) and wraps to the opposite edge when it crosses a tile edge. The tiles
+    /// never move; only the feature mesh under each tile changes, to the planet patch around the
+    /// camera's logical place.
     ///
     /// <para>
     /// The camera clears depth before it draws, so the planet's geometry and the tiles never talk:
-    /// nothing can cut, hide or z-fight with the other layer. They agree only by coordinates — the
-    /// window is placed on the landing plane and every cell's identity comes from the sphere
-    /// direction it stands for, so a shape stays where it is while the window moves.
+    /// nothing can cut, hide or z-fight with the other layer. They agree only by coordinates — each
+    /// tile's content comes from the planet patch its grid offset stands for, and a cell's identity
+    /// is a hash of the sphere direction it stands for, so a shape keeps its place on the body while
+    /// the content moves from tile to tile.
     /// </para>
     ///
     /// <para>
@@ -34,31 +35,35 @@ namespace MySky2.Game.SolarSystem
         private const int FallbackLayerIndex = 8;
 
         private const string ShaderName = "MySky2/SurfaceFeature";
+        private const string TileNamePrefix = "tile";
+        private const string FeaturesName = "Features";
 
         private static readonly int LitColourId = Shader.PropertyToID("_LitColor");
         private static readonly int UnlitColourId = Shader.PropertyToID("_UnlitColor");
 
         private readonly Camera surfaceCamera;
         private readonly Camera rigCamera;
+        private readonly Transform tileSpace;
         private readonly int savedMask;
         private readonly int layer;
         private readonly int patchCount;
-        private readonly GameObject root;
-        private readonly MeshRenderer[] patchRenderers;
-        private readonly Mesh[] patchMeshes;
+        private readonly MeshRenderer[] tileRenderers;
+        private readonly Mesh[] tileMeshes;
         private readonly Material material;
 
         private SurfaceFeatureGrid grid;
-        private long patchX = long.MinValue;
-        private long patchZ = long.MinValue;
+        private long patchEast = long.MinValue;
+        private long patchNorth = long.MinValue;
         private bool built;
 
         /// <param name="rigCamera">The main camera, whose mask this layer clears while it draws.</param>
         /// <param name="tileCamera">The scene's tile camera, owned by <see cref="TileCameraController"/>.</param>
+        /// <param name="tileSpace">The fixed Tile Space rig. Its origin is the centre of tile4.</param>
         /// <param name="litColour">The landed body's own land colour, so the shapes match the ground.</param>
-        public SurfaceLayer(Camera rigCamera, Camera tileCamera, Color litColour)
+        public SurfaceLayer(Camera rigCamera, Camera tileCamera, Transform tileSpace, Color litColour)
         {
             this.rigCamera = rigCamera;
+            this.tileSpace = tileSpace;
 
             layer = LayerMask.NameToLayer(LayerName);
             if (layer < 0)
@@ -73,10 +78,6 @@ namespace MySky2.Game.SolarSystem
             {
                 rigCamera.cullingMask = savedMask & ~(1 << layer);
             }
-
-            root = new GameObject("Surface Layer Root");
-            root.layer = layer;
-            root.SetActive(false);
 
             // The scene owns the tile camera through TileCameraController. Its layering, clear flags
             // and placement stay the artist's decision; this layer only turns its draw on and off.
@@ -97,16 +98,14 @@ namespace MySky2.Game.SolarSystem
             else
             {
                 Debug.LogError(
-                    "[SurfaceLayer] The scene has no Tile Camera; the surface features cannot be drawn.",
-                    root);
+                    "[SurfaceLayer] The scene has no Tile Camera; the surface features cannot be drawn.");
             }
 
             Shader shader = Shader.Find(ShaderName);
             if (shader == null)
             {
                 Debug.LogError(
-                    "[SurfaceLayer] Shader '" + ShaderName + "' was not found; the surface features cannot be drawn.",
-                    root);
+                    "[SurfaceLayer] Shader '" + ShaderName + "' was not found; the surface features cannot be drawn.");
             }
             else
             {
@@ -133,44 +132,30 @@ namespace MySky2.Game.SolarSystem
                 patchCount = 1;
             }
 
-            patchRenderers = new MeshRenderer[patchCount];
-            patchMeshes = new Mesh[patchCount];
+            tileRenderers = new MeshRenderer[patchCount];
+            tileMeshes = new Mesh[patchCount];
 
-            for (int i = 0; i < patchCount; i++)
+            if (this.tileSpace != null)
             {
-                var patch = new GameObject("Surface Patch " + i);
-                patch.transform.SetParent(root.transform, false);
-                patch.layer = layer;
-                patch.AddComponent<MeshFilter>();
-                MeshRenderer renderer = patch.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = material;
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
-                renderer.receiveShadows = false;
-                renderer.lightProbeUsage = LightProbeUsage.Off;
-                renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
-
-                patchMeshes[i] = new Mesh { name = "MySky2 Surface Patch " + i, hideFlags = HideFlags.DontSave };
-                patchRenderers[i] = renderer;
-                patchRenderers[i].GetComponent<MeshFilter>().sharedMesh = patchMeshes[i];
+                EnsureTiles();
             }
         }
 
         /// <summary>
-        /// Starts the layer on a landing. <paramref name="originRender"/> is the landing point in
-        /// render space, <paramref name="rotation"/> is the surface frame in world axes, and
+        /// Starts the layer on a landing. <paramref name="local"/> is the landing plane, and
         /// <paramref name="unitsPerRadian"/> is the body's radius, which turns the plane into sphere
-        /// coordinates.
+        /// coordinates. The tile rig stays where it is in the scene.
         /// </summary>
         public void Show(
-            Vector3 originRender,
-            Quaternion rotation,
             PlanetLocalSurface local,
             double unitsPerRadian,
             ulong seed)
         {
-            root.transform.position = originRender;
-            root.transform.rotation = rotation;
-            root.SetActive(true);
+            if (tileSpace != null)
+            {
+                // The tile plane is flat under world up: the rig's position is free, its rotation is not.
+                tileSpace.rotation = Quaternion.identity;
+            }
 
             if (surfaceCamera != null)
             {
@@ -179,12 +164,15 @@ namespace MySky2.Game.SolarSystem
 
             grid = new SurfaceFeatureGrid(local, unitsPerRadian, seed);
             built = false;
-            patchX = long.MinValue;
-            patchZ = long.MinValue;
+            patchEast = long.MinValue;
+            patchNorth = long.MinValue;
 
-            for (int i = 0; i < patchMeshes.Length; i++)
+            for (int i = 0; i < tileMeshes.Length; i++)
             {
-                patchMeshes[i].Clear();
+                if (tileMeshes[i] != null)
+                {
+                    tileMeshes[i].Clear();
+                }
             }
         }
 
@@ -195,42 +183,37 @@ namespace MySky2.Game.SolarSystem
                 surfaceCamera.enabled = false;
             }
 
-            if (root != null)
-            {
-                root.SetActive(false);
-            }
-
             built = false;
         }
 
         /// <summary>
-        /// Follows the craft over the tiles, which never move. The local position is the craft in the
-        /// surface frame, where +X is east, +Y is up and +Z is south. The tile camera transform is
-        /// placed by <see cref="TileCameraController"/>; this layer only keeps the 3x3 window around
-        /// the craft's patch.
+        /// Follows the logical player place over the tiles, which never move. The local position is
+        /// the player in the surface frame: +X is east, +Y is up and +Z is south. The tile camera
+        /// transform is placed by <see cref="TileCameraController"/>; this layer only updates the
+        /// tile content when the logical place enters a new planet patch.
         /// </summary>
         public void Update(Vector3 localPosition)
         {
-            if (root == null || !root.activeSelf)
+            if (tileSpace == null)
             {
                 return;
             }
 
-            double planeX = localPosition.x;
-            double planeY = -localPosition.z;
+            double planeEast = localPosition.x;
+            double planeNorth = -localPosition.z;
 
-            long nextX = SurfaceFeatureGrid.PatchIndexAt(planeX);
-            long nextZ = SurfaceFeatureGrid.PatchIndexAt(planeY);
+            long nextEast = SurfaceFeatureGrid.CentredPatchIndexAt(planeEast);
+            long nextNorth = SurfaceFeatureGrid.CentredPatchIndexAt(planeNorth);
 
-            if (built && nextX == patchX && nextZ == patchZ)
+            if (built && nextEast == patchEast && nextNorth == patchNorth)
             {
                 return;
             }
 
-            patchX = nextX;
-            patchZ = nextZ;
+            patchEast = nextEast;
+            patchNorth = nextNorth;
             built = true;
-            RebuildWindow();
+            RebuildTiles();
         }
 
         public void Dispose()
@@ -246,11 +229,22 @@ namespace MySky2.Game.SolarSystem
                 surfaceCamera.enabled = false;
             }
 
-            for (int i = 0; i < patchMeshes.Length; i++)
+            for (int i = 0; i < tileMeshes.Length; i++)
             {
-                if (patchMeshes[i] != null)
+                if (tileRenderers[i] != null)
                 {
-                    Object.Destroy(patchMeshes[i]);
+                    MeshFilter filter = tileRenderers[i].GetComponent<MeshFilter>();
+                    if (filter != null)
+                    {
+                        filter.sharedMesh = null;
+                    }
+                }
+
+                if (tileMeshes[i] != null)
+                {
+                    tileMeshes[i].Clear();
+                    Object.Destroy(tileMeshes[i]);
+                    tileMeshes[i] = null;
                 }
             }
 
@@ -258,54 +252,160 @@ namespace MySky2.Game.SolarSystem
             {
                 Object.Destroy(material);
             }
+        }
 
-            if (root != null)
+        /// <summary>
+        /// Finds or creates the nine tile objects under Tile Space, puts them in the 3x3 grid
+        /// dictated by the patch size, and gives each a Feature mesh child. tile4 is the centre.
+        /// </summary>
+        private void EnsureTiles()
+        {
+            int side = SolarSystemConstants.SurfaceWindowPatches;
+            int centre = side / 2;
+            float size = (float)SolarSystemConstants.SurfacePatchSize;
+
+            for (int i = 0; i < patchCount; i++)
             {
-                Object.Destroy(root);
+                Transform tile = FindTile(tileSpace, i);
+                if (tile == null)
+                {
+                    tile = new GameObject(TileNamePrefix + i).transform;
+                    tile.SetParent(tileSpace, false);
+                }
+
+                tile.gameObject.layer = layer;
+                int col = i % side;
+                int row = i / side;
+                tile.localPosition = new Vector3((col - centre) * size, 0f, (row - centre) * size);
+                tile.localRotation = Quaternion.identity;
+                tile.localScale = Vector3.one;
+
+                Transform features = tile.Find(FeaturesName);
+                if (features == null)
+                {
+                    features = new GameObject(FeaturesName).transform;
+                    features.SetParent(tile, false);
+                }
+
+                features.gameObject.layer = layer;
+                features.localPosition = Vector3.zero;
+                features.localRotation = Quaternion.identity;
+                features.localScale = Vector3.one;
+
+                MeshFilter filter = features.GetComponent<MeshFilter>();
+                if (filter == null)
+                {
+                    filter = features.gameObject.AddComponent<MeshFilter>();
+                }
+
+                MeshRenderer renderer = features.GetComponent<MeshRenderer>();
+                if (renderer == null)
+                {
+                    renderer = features.gameObject.AddComponent<MeshRenderer>();
+                }
+
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = false;
+                renderer.lightProbeUsage = LightProbeUsage.Off;
+                renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+
+                Mesh mesh = new Mesh { name = "MySky2 Surface Tile " + i, hideFlags = HideFlags.DontSave };
+                filter.sharedMesh = mesh;
+                tileRenderers[i] = renderer;
+                tileMeshes[i] = mesh;
             }
         }
 
-        /// <summary>Rebuilds all 9 patches of the window around the craft's patch.</summary>
-        private void RebuildWindow()
+        /// <summary>
+        /// Finds the tile child for an index, accepting names like <c>tile4</c>, <c>Tile4</c> or
+        /// <c>Tile 4</c>, so scene objects the artist named by hand are reused, not duplicated.
+        /// </summary>
+        private static Transform FindTile(Transform space, int index)
+        {
+            string wanted = TileNamePrefix + index;
+            for (int i = 0; i < space.childCount; i++)
+            {
+                Transform child = space.GetChild(i);
+                string key = child.name
+                    .Replace(" ", string.Empty)
+                    .Replace("_", string.Empty)
+                    .ToLowerInvariant();
+                if (key == wanted)
+                {
+                    return child;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Rebuilds all nine tile meshes around the centre patch. A tile at grid offset (dx, dz)
+        /// from tile4 shows the planet patch whose east index is patchEast + dx and north index is
+        /// patchNorth - dz, because the tile grid's +Z is south.
+        /// </summary>
+        private void RebuildTiles()
         {
             int side = SolarSystemConstants.SurfaceWindowPatches;
-            int half = side / 2;
+            int centre = side / 2;
             int slot = 0;
 
-            for (int dz = -half; dz <= half && slot < patchMeshes.Length; dz++)
+            for (int row = 0; row < side && slot < patchCount; row++)
             {
-                for (int dx = -half; dx <= half && slot < patchMeshes.Length; dx++)
+                for (int col = 0; col < side && slot < patchCount; col++)
                 {
-                    BuildPatch(slot, patchX + dx, patchZ + dz);
+                    long tileEast = patchEast + (col - centre);
+                    long tileNorth = patchNorth - (row - centre);
+                    BuildTile(slot, tileEast, tileNorth);
                     slot++;
                 }
             }
         }
 
-        /// <summary>Fills one patch mesh with the features of its cells, in plane coordinates.</summary>
-        private void BuildPatch(int slot, long patchXIndex, long patchZIndex)
+        /// <summary>
+        /// Fills one tile mesh with the features of its planet patch. The vertices are in tile-local
+        /// space, so the tile object never moves: shape position = feature plane position minus the
+        /// patch centre.
+        /// </summary>
+        private void BuildTile(int slot, long tileEast, long tileNorth)
         {
+            Mesh mesh = tileMeshes[slot];
+            if (mesh == null)
+            {
+                return;
+            }
+
             var vertices = new List<Vector3>(256);
             var normals = new List<Vector3>(256);
             var triangles = new List<int>(384);
 
             int cells = SurfaceFeatureGrid.CellsPerPatch;
-            long firstX = patchXIndex * cells;
-            long firstZ = patchZIndex * cells;
+            long firstCellX = SurfaceFeatureGrid.FirstCellOfCentredPatch(tileEast);
+            long firstCellZ = SurfaceFeatureGrid.FirstCellOfCentredPatch(tileNorth);
+            double centreEast = tileEast * SolarSystemConstants.SurfacePatchSize;
+            double centreNorth = tileNorth * SolarSystemConstants.SurfacePatchSize;
 
             for (int cz = 0; cz < cells; cz++)
             {
                 for (int cx = 0; cx < cells; cx++)
                 {
                     SurfaceFeature feature;
-                    if (grid != null && grid.TryFeatureFor(firstX + cx, firstZ + cz, out feature))
+                    if (grid != null && grid.TryFeatureFor(firstCellX + cx, firstCellZ + cz, out feature))
                     {
-                        AddShape(vertices, normals, triangles, feature);
+                        var localFeature = new SurfaceFeature(
+                            feature.CellX,
+                            feature.CellY,
+                            feature.CenterX - centreEast,
+                            feature.CenterY - centreNorth,
+                            feature.Width,
+                            feature.Height,
+                            feature.Rotation);
+                        AddShape(vertices, normals, triangles, localFeature);
                     }
                 }
             }
 
-            Mesh mesh = patchMeshes[slot];
             mesh.Clear();
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);

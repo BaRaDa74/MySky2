@@ -6,7 +6,7 @@
 `landing-spec.md` (revision 4, implemented), `noise4d-spec.md` (not implemented)
 **State:** Stages 1–5, the rig, the pixel starfield, solar system entry, moons, the body
 distance scale, Earth-like planet geography and the landing surface space are implemented.
-**160 EditMode tests green** (run 2026-12-14). Starfield, solar system entry, the drawn
+**161 EditMode tests green** (live editor run over MCP, 2026-12-16). Starfield, solar system entry, the drawn
 bodies and the surface space are **not yet observed in Play mode**. The 4D noise function is
 specified only.
 
@@ -28,11 +28,11 @@ specified only.
 | 6.2 | Body distance scale + moons: `BodyVisualScale`, `SolarMoon`, moons in the layout, per-frame placement | Implemented, green in Core (`Systems` tests); **drawn result not yet observed** |
 | 6.3 | Earth-like geography: `PlanetGeography`, `GradientNoise3`, icosphere, marching triangles, landing projection, land/sea materials | Implemented, green (`Geography` 18, `Systems` 24); **drawn result not yet observed** |
 
-**Suite total: 160 tests, 160 passed, 0 failed, 0 inconclusive, 0 skipped.**
+**Suite total: 161 tests, 161 passed, 0 failed, 0 inconclusive, 0 skipped.**
 Folder counts, verified by attribute count and by `Logs/editmode-results.xml`:
-Coordinates 37, Galaxy 33, Systems 40, Geography 18, Streaming 12, Frames 11, Approach 9.
-The run is dated **2026-12-14** (`total="160" passed="160" failed="0"`), from a batchmode copy
-because the open editor holds the project lock.
+Coordinates 37, Galaxy 33, Systems 41, Geography 18, Streaming 12, Frames 11, Approach 9.
+The run is dated **2026-12-16** via the live editor MCP (`run_tests`, EditMode);
+the earlier batchmode copy run was 160/160 on 2026-12-14.
 
 The spec specifies 16, 12, 17 and 11 test cases for Stages 2–5; the implementation groups
 some cases into one method and splits others, so use the folder counts above, not the
@@ -62,11 +62,15 @@ Core (`MySky2.Core`, no `UnityEngine`):
 
 Game (`MySky2.Game`):
 
-- `SolarSystem/TileCameraController.cs` — the component on the scene `Tile Camera`: owns the tile
-  camera pose in the flat tiled space, reads the shared `FlycamInput`, ignores Space and Ctrl there,
-  clamps the height and places its own transform. Its inspector mirrors the Core tile-space values.
-- `SolarSystem/SurfaceLayer.cs` — the tile layer: clears depth and draws a 3x3 window of 500-unit
-  patches of low-poly shapes on the tile camera; `SurfaceFeature.shader`.
+- `SolarSystem/TileCameraController.cs` — the component on the scene `Tile Camera`: owns the logical
+  tile-space pose (unwrapped plane offset, height, world-up facing), reads the shared `FlycamInput`,
+  ignores Space and Ctrl there, clamps the height, and places its transform inside `tile4` of the
+  fixed `Tile space` rig. The logical offset wraps into the tile square, so the camera snaps to the
+  opposite edge at a tile crossing while the orbit camera and tile content stay continuous. Its
+  inspector mirrors the Core tile-space values.
+- `SolarSystem/SurfaceLayer.cs` — the tile layer: clears depth and draws nine fixed tile objects
+  under `Tile space` (each with a `Features` mesh child) on the tile camera; centred 500-unit planet
+  patches, rebuilt when the logical place enters a new patch; `SurfaceFeature.shader`.
 - `Rig/SystemEntryController.cs` — the `Planet` state between system flight and the surface: it
   enters at 1.25 radii, ticks the tile camera controller, draws the tile layer in the surface render
   space, places the main camera from the tile camera through `PlanetOrbit` (normal up, heading kept),
@@ -246,7 +250,12 @@ the HUD or the starfield as "looking right" before then.
 
 ## 5. Verification recipe (project lock safe)
 
-The open editor holds the project lock, so batchmode runs from a throwaway copy:
+**Quick check in the live editor (MCP).** With the editor open, use the MCP endpoint
+`http://127.0.0.1:8080/mcp` (see `mcp-notes.md`): call `run_tests` with `mode: "EditMode"`,
+then poll `get_test_job` until the status is `succeeded`. This takes about 7 s. Use it for a
+fast signal; it runs in the open editor.
+
+**Batchmode copy** (authoritative record; the open editor holds the project lock):
 
 ```bash
 TMP=$(mktemp -d)

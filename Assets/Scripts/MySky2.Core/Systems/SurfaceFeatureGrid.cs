@@ -121,6 +121,33 @@ namespace MySky2.Core.Systems
             return (long)Math.Floor(planeUnits / SolarSystemConstants.SurfacePatchSize);
         }
 
+        /// <summary>
+        /// The centred patch index that holds a plane coordinate: patch Q is centred on Q times the
+        /// patch size and covers half a patch to each side. Patch 0 is centred on the landing point,
+        /// so tile4 at the origin holds patch 0.
+        /// </summary>
+        public static long CentredPatchIndexAt(double planeUnits)
+        {
+            double size = SolarSystemConstants.SurfacePatchSize;
+            return (long)Math.Floor((planeUnits + size * 0.5) / size);
+        }
+
+        /// <summary>Wraps a plane coordinate into the tile square centred on zero: [-half, +half).</summary>
+        public static double WrapToTile(double planeUnits)
+        {
+            return planeUnits - CentredPatchIndexAt(planeUnits) * SolarSystemConstants.SurfacePatchSize;
+        }
+
+        /// <summary>
+        /// First cell index of a centred patch. Patch Q covers Q times the patch size plus or minus
+        /// half a patch, so on the 50-unit cell grid it starts at cell 10Q - 5.
+        /// </summary>
+        public static long FirstCellOfCentredPatch(long patchIndex)
+        {
+            double centre = patchIndex * SolarSystemConstants.SurfacePatchSize;
+            return CellIndexAt(centre - SolarSystemConstants.SurfacePatchSize * 0.5);
+        }
+
         /// <summary>True when the cell's centre is land, so it owns a feature.</summary>
         public bool IsLandAtCell(long cellX, long cellY)
         {

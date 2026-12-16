@@ -540,13 +540,7 @@ namespace MySky2.Game.Rig
             // The flat tiled space is world-up; the main camera takes the body's normal as up.
             driver.SetCameraUpAxis(Vector3.up);
 
-            Vector3 landingRender = driver.ToRenderSpace(
-                driver.Frames.Convert(FrameKind.StarSystem, FrameKind.Galaxy, landingPoint));
-            Quaternion surfaceWorld = SurfaceRotationInWorld(graph);
-
             EnsureSurfaceLayer().Show(
-                landingRender,
-                surfaceWorld,
                 surfaceLocal,
                 bodyRadius,
                 surfaceGeometrySeed);
@@ -554,8 +548,6 @@ namespace MySky2.Game.Rig
             if (driver.TileCamera != null)
             {
                 driver.TileCamera.Begin(
-                    landingRender,
-                    surfaceWorld,
                     new Vector3((float)local.X, (float)local.Y, (float)local.Z),
                     ToWorldQuaternion(driver.CameraOrientationInGalaxy()));
             }
@@ -789,13 +781,7 @@ namespace MySky2.Game.Rig
             // The flat plane is world-aligned, so the craft camera drops back onto world up here.
             driver.SetCameraUpAxis(Vector3.up);
 
-            Vector3 landingRender = driver.ToRenderSpace(
-                driver.Frames.Convert(FrameKind.StarSystem, FrameKind.Galaxy, landingPoint));
-            Quaternion surfaceWorld = SurfaceRotationInWorld(graph);
-
             EnsureSurfaceLayer().Show(
-                landingRender,
-                surfaceWorld,
                 surfaceLocal,
                 bodyRadius,
                 surfaceGeometrySeed);
@@ -803,8 +789,6 @@ namespace MySky2.Game.Rig
             if (driver.TileCamera != null)
             {
                 driver.TileCamera.Begin(
-                    landingRender,
-                    surfaceWorld,
                     new Vector3(
                         (float)surfacePosition.X,
                         (float)surfacePosition.Y,
@@ -933,8 +917,10 @@ namespace MySky2.Game.Rig
                 ? PlanetPalette.EarthLandLinear(planetIndex)
                 : PlanetPalette.Linear(0);
 
-            Camera tileCamera = driver.TileCamera != null ? driver.TileCamera.ViewCamera : null;
-            surfaceLayer = new SurfaceLayer(camera, tileCamera, lit);
+            TileCameraController tileController = driver.TileCamera;
+            Camera tileCamera = tileController != null ? tileController.ViewCamera : null;
+            Transform tileSpace = tileController != null ? tileController.TileSpace : null;
+            surfaceLayer = new SurfaceLayer(camera, tileCamera, tileSpace, lit);
             return surfaceLayer;
         }
 
@@ -945,13 +931,6 @@ namespace MySky2.Game.Rig
                 surfaceLayer.Dispose();
                 surfaceLayer = null;
             }
-        }
-
-        /// <summary>The surface frame's rotation in world axes, for the tile root.</summary>
-        private static Quaternion SurfaceRotationInWorld(FrameGraph graph)
-        {
-            Quatd world = graph.RotationToGalaxy(FrameKind.Surface);
-            return new Quaternion((float)world.X, (float)world.Y, (float)world.Z, (float)world.W);
         }
 
         /// <summary>The landing plane of a body: its geography, or none for a barren body or a moon.</summary>
