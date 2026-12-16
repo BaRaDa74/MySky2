@@ -10,7 +10,8 @@ namespace MySky2.Game.SolarSystem
     /// <summary>
     /// The flat tile layer of a landing (spec: landing-spec.md §4, §5): the scene's <c>Tile Camera</c>
     /// draws a 3x3 window of feature patches. The camera moves over the tiles; the tiles never move.
-    /// If the scene has no tile camera, one is made here with the same settings.
+    /// <see cref="TileCameraController"/> owns the tile camera transform; this layer turns its draw
+    /// on and off and keeps the window under the craft.
     ///
     /// <para>
     /// The camera clears depth before it draws, so the planet's geometry and the tiles never talk:
@@ -29,14 +30,8 @@ namespace MySky2.Game.SolarSystem
         /// <summary>Layer the tiles live on. It must exist in the project's layers.</summary>
         public const string LayerName = "Surface";
 
-        /// <summary>The camera the scene already has for this space, by name.</summary>
-        public const string TileCameraName = "Tile Camera";
-
         /// <summary>Last user layer, used only if the name is missing.</summary>
         private const int FallbackLayerIndex = 8;
-
-        /// <summary>Surface units. Near clip of the surface camera; the craft never comes closer than the eye height.</summary>
-        private const float CameraNearClip = 0.3f;
 
         private const string ShaderName = "MySky2/SurfaceFeature";
 
@@ -45,8 +40,6 @@ namespace MySky2.Game.SolarSystem
 
         private readonly Camera surfaceCamera;
         private readonly Camera rigCamera;
-        private readonly GameObject tileCameraObject;
-        private readonly bool ownsCamera;
         private readonly int savedMask;
         private readonly int layer;
         private readonly int patchCount;
@@ -60,9 +53,10 @@ namespace MySky2.Game.SolarSystem
         private long patchZ = long.MinValue;
         private bool built;
 
-        /// <param name="rigCamera">The flying camera whose pose the layer copies and whose mask it clears.</param>
+        /// <param name="rigCamera">The main camera, whose mask this layer clears while it draws.</param>
+        /// <param name="tileCamera">The scene's tile camera, owned by <see cref="TileCameraController"/>.</param>
         /// <param name="litColour">The landed body's own land colour, so the shapes match the ground.</param>
-        public SurfaceLayer(Camera rigCamera, Color litColour)
+        public SurfaceLayer(Camera rigCamera, Camera tileCamera, Color litColour)
         {
             this.rigCamera = rigCamera;
 
@@ -72,8 +66,8 @@ namespace MySky2.Game.SolarSystem
                 layer = FallbackLayerIndex;
             }
 
-            // The main camera must not draw the tiles: they are in the surface camera's space, not
-            // this one. The mask is restored on dispose.
+            // The main camera must not draw the tiles: they are in the tile camera's space, not this
+            // one. The mask is restored on dispose.
             savedMask = rigCamera != null ? rigCamera.cullingMask : 0;
             if (rigCamera != null)
             {
@@ -84,37 +78,28 @@ namespace MySky2.Game.SolarSystem
             root.layer = layer;
             root.SetActive(false);
 
-            // The scene owns this camera. It is only created when the scene has none, so the layering,
-            // clear flags and the placement of the view stay the artist's decision.
-            surfaceCamera = FindTileCamera();
-            ownsCamera = surfaceCamera == null;
+            // The scene owns the tile camera through TileCameraController. Its layering, clear flags
+            // and placement stay the artist's decision; this layer only turns its draw on and off.
+            surfaceCamera = tileCamera;
 
-            if (ownsCamera)
+            if (surfaceCamera != null)
             {
-                var cameraObject = new GameObject("Surface Camera");
-                cameraObject.transform.SetParent(root.transform, false);
-                surfaceCamera = cameraObject.AddComponent<Camera>();
-                surfaceCamera.clearFlags = CameraClearFlags.Depth;
-                surfaceCamera.cullingMask = 1 << layer;
-                surfaceCamera.nearClipPlane = CameraNearClip;
-                surfaceCamera.farClipPlane = (float)SolarSystemConstants.SurfaceCameraFarClip;
-                surfaceCamera.depth = rigCamera != null ? rigCamera.depth + 1f : 0f;
-                surfaceCamera.fieldOfView = rigCamera != null ? rigCamera.fieldOfView : 60f;
-                surfaceCamera.allowHDR = false;
-            }
-            else
-            {
-                // The tiles must be in the scene camera's mask, whatever else it draws, and it must
+                // The tiles must be in the tile camera's mask, whatever else it draws, and it must
                 // draw after the craft camera.
                 surfaceCamera.cullingMask |= 1 << layer;
                 if (rigCamera != null)
                 {
                     surfaceCamera.depth = rigCamera.depth + 1f;
                 }
-            }
 
-            tileCameraObject = ownsCamera ? null : surfaceCamera.gameObject;
-            surfaceCamera.enabled = false;
+                surfaceCamera.enabled = false;
+            }
+            else
+            {
+                Debug.LogError(
+                    "[SurfaceLayer] The scene has no Tile Camera; the surface features cannot be drawn.",
+                    root);
+            }
 
             Shader shader = Shader.Find(ShaderName);
             if (shader == null)
@@ -187,12 +172,10 @@ namespace MySky2.Game.SolarSystem
             root.transform.rotation = rotation;
             root.SetActive(true);
 
-            if (tileCameraObject != null && !tileCameraObject.activeSelf)
+            if (surfaceCamera != null)
             {
-                tileCameraObject.SetActive(true);
+                surfaceCamera.enabled = true;
             }
-
-            surfaceCamera.enabled = true;
 
             grid = new SurfaceFeatureGrid(local, unitsPerRadian, seed);
             built = false;
@@ -221,29 +204,16 @@ namespace MySky2.Game.SolarSystem
         }
 
         /// <summary>
-        /// Follows the craft: the tile camera moves over the tiles, which never move. The local
-        /// position is the craft in the surface frame, where +X is east, +Y is up and +Z is south.
-        ///
-        /// <para>
-        /// The tile camera is not reoriented with the main camera. Its up is always Unity world up,
-        /// and its forward is its own local forward, so it never rolls.
-        /// </para>
+        /// Follows the craft over the tiles, which never move. The local position is the craft in the
+        /// surface frame, where +X is east, +Y is up and +Z is south. The tile camera transform is
+        /// placed by <see cref="TileCameraController"/>; this layer only keeps the 3x3 window around
+        /// the craft's patch.
         /// </summary>
-        public void Update(Vector3 cameraPosition, Quaternion cameraRotation, Vector3 localPosition)
+        public void Update(Vector3 localPosition)
         {
             if (root == null || !root.activeSelf)
             {
                 return;
-            }
-
-            if (surfaceCamera != null)
-            {
-                surfaceCamera.transform.SetPositionAndRotation(cameraPosition, cameraRotation);
-
-                if (ownsCamera && rigCamera != null)
-                {
-                    surfaceCamera.fieldOfView = rigCamera.fieldOfView;
-                }
             }
 
             double planeX = localPosition.x;
@@ -271,7 +241,7 @@ namespace MySky2.Game.SolarSystem
             }
 
             // The scene camera stays in the scene: only its draw is turned off.
-            if (!ownsCamera && surfaceCamera != null)
+            if (surfaceCamera != null)
             {
                 surfaceCamera.enabled = false;
             }
@@ -293,24 +263,6 @@ namespace MySky2.Game.SolarSystem
             {
                 Object.Destroy(root);
             }
-        }
-
-        /// <summary>The scene's tile camera, or null when the scene has none.</summary>
-        public static Camera FindTileCamera()
-        {
-            Camera[] cameras = Object.FindObjectsByType<Camera>(
-                FindObjectsInactive.Include,
-                FindObjectsSortMode.None);
-
-            for (int i = 0; i < cameras.Length; i++)
-            {
-                if (cameras[i] != null && cameras[i].name == TileCameraName)
-                {
-                    return cameras[i];
-                }
-            }
-
-            return null;
         }
 
         /// <summary>Rebuilds all 9 patches of the window around the craft's patch.</summary>

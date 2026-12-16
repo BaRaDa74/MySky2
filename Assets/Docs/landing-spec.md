@@ -74,6 +74,11 @@ the layers. The tile camera moves over the tiles; the tiles never move.
 - **Tile camera is the player.** In planet space the player flies the scene's `Tile Camera` in the
   flat tiled space with the same controls as everywhere: WASD, mouse yaw and pitch, wheel. Space and
   Ctrl are not used. Height changes only when the player pitches and flies forward or back.
+- **Tile camera rig.** The scene `Tile Camera` carries `TileCameraController`. It owns the player
+  pose in tile space (plane offset, height, world-up facing), reads the shared `FlycamInput` on the
+  main camera (no second input poll), lowers the height band, and places its own transform at the
+  landing point plus the surface frame times the local place. Its inspector mirrors the Core height
+  band, enter radius, tile size, pitch limit and speed factor; the Core constants stay authoritative.
 - **Height.** The tile camera height above the tile plane runs from `PlanetSpaceHeightMin` (100) to
   `PlanetSpaceHeightMax` (500). Height 100 maps to 1.02 body radii and height 500 maps to 1.25 body
   radii, linear between. The main camera distance from the body centre is the system radius times
@@ -124,9 +129,10 @@ All in `SolarSystemConstants`. Nothing is typed in the renderer.
 | `Core/Systems/SurfaceFeatureGrid.cs` | cell id from a sphere direction, one feature per land cell |
 | `Core/Systems/SolarSystemFrame.cs` | `BuildWithSurface`, `SurfaceRotation` |
 | `Core/Systems/SolarSystemLayout.cs` | `TryGetNearestBody`, `ClampToBodyStandoff`, the planet-space door, the surface exit |
-| `Game/SolarSystem/SurfaceLayer.cs` | surface camera, 3x3 window, patch meshes |
+| `Game/SolarSystem/TileCameraController.cs` | tile camera as player: tile-space pose, transform, inspector mirrors |
+| `Game/SolarSystem/SurfaceLayer.cs` | tile window, patch meshes |
 | `Game/SolarSystem/SurfaceFeature.shader` | flat two-colour split by `_StarPosition` |
-| `Game/Rig/SystemEntryController.cs` | `Planet` and `Surface` states, doors, tile camera as player, orbit camera placement |
+| `Game/Rig/SystemEntryController.cs` | `Planet` and `Surface` states, doors, orbit camera placement |
 | `Game/Rig/GalaxyDebugDriver.cs` | render origin and scale, `L` key, surface speed, debug keys off |
 | `Game/Rig/FlycamInput.cs` | the up axis: world up, or a body's normal (kept for later) |
 

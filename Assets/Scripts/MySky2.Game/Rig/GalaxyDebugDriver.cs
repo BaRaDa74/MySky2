@@ -70,6 +70,7 @@ namespace MySky2.Game.Rig
 
         private Camera rigCamera;
         private FlycamInput flycam;
+        private TileCameraController tileCamera;
         private SectorStreamer streamer;
         private TestSystem testSystem;
         private FrameTransitionService transitions;
@@ -279,6 +280,9 @@ namespace MySky2.Game.Rig
         /// <summary>The frozen-sky renderer, cached so the visit can freeze and release it.</summary>
         public StarFieldRenderer StarField { get { return starField; } }
 
+        /// <summary>The scene's tile-space player object, or null when the scene has none.</summary>
+        public TileCameraController TileCamera { get { return tileCamera; } }
+
         /// <summary>
         /// Angle between the camera's forward axis and the direction to the nearest star, in degrees, or
         /// infinity when no star is streamed. The entry gate reads this, and the HUD shows it so the
@@ -313,6 +317,7 @@ namespace MySky2.Game.Rig
         {
             rigCamera = Camera.main;
             flycam = FindFirstObjectByType<FlycamInput>();
+            tileCamera = FindFirstObjectByType<TileCameraController>();
             starField = FindFirstObjectByType<StarFieldRenderer>();
 
             // The galaxy-only debug graph: Galaxy, a 1:1 StarSystem at the start point and the Planet
@@ -346,7 +351,9 @@ namespace MySky2.Game.Rig
             // applied and then overwritten.
             entry.Move(deltaTime);
 
-            if (!entry.OwnsMotion)
+            // In planet space the tile camera controller owns the tile-space motion and reports it
+            // back through the entry, so the driver does not move the player a second time.
+            if (!entry.OwnsMotion && !entry.InPlanet)
             {
                 MoveWithInput(deltaTime);
             }

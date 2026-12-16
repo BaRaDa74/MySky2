@@ -600,6 +600,7 @@ GameObject:
   - component: {fileID: 314290763}
   - component: {fileID: 314290762}
   - component: {fileID: 314290761}
+  - component: {fileID: 314290765}
   m_Layer: 0
   m_Name: Tile Camera
   m_TagString: Untagged
@@ -651,6 +652,25 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
+--- !u!114 &314290765
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 314290760}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e4f2a1b6c9d4e7f8a3b5c7d9e1f2a4b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  flycam: {fileID: 100005}
+  heightMin: 100
+  heightMax: 500
+  enterRadii: 1.25
+  tileSizeKm: 5
+  pitchLimitDegrees: 89
+  speedFactor: 1
 --- !u!81 &314290762
 AudioListener:
   m_ObjectHideFlags: 0

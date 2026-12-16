@@ -59,6 +59,12 @@ namespace MySky2.Game.Rig
         /// </summary>
         public bool ControlLocked { get; set; }
 
+        /// <summary>
+        /// When false, Space and Ctrl add no vertical motion. The tile space turns them off: height
+        /// changes only by pitching and flying forward or back.
+        /// </summary>
+        public bool VerticalKeysEnabled { get; set; } = true;
+
         public bool LookHeld { get; private set; }
 
         /// <summary>Normalised movement request in world space, or zero when no key is held.</summary>
@@ -119,9 +125,12 @@ namespace MySky2.Game.Rig
             // Horizontal movement follows the look direction; ascend/descend follows the up axis so
             // the rig never fights the pitch clamp and the planet space moves away from the ground.
             Vector3 direction = Rotation * forwardAndStrafe;
-            Vector3 up = upBasis * Vector3.up;
-            if (keyboard.spaceKey.isPressed) { direction += up; }
-            if (keyboard.leftCtrlKey.isPressed) { direction -= up; }
+            if (VerticalKeysEnabled)
+            {
+                Vector3 up = upBasis * Vector3.up;
+                if (keyboard.spaceKey.isPressed) { direction += up; }
+                if (keyboard.leftCtrlKey.isPressed) { direction -= up; }
+            }
 
             if (direction.sqrMagnitude > 1f)
             {

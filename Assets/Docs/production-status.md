@@ -62,13 +62,16 @@ Core (`MySky2.Core`, no `UnityEngine`):
 
 Game (`MySky2.Game`):
 
-- `SolarSystem/SurfaceLayer.cs` — a separate camera that copies the main pose, clears depth and
-  draws a 3x3 window of 500-unit patches of low-poly shapes; `SurfaceFeature.shader`.
+- `SolarSystem/TileCameraController.cs` — the component on the scene `Tile Camera`: owns the tile
+  camera pose in the flat tiled space, reads the shared `FlycamInput`, ignores Space and Ctrl there,
+  clamps the height and places its own transform. Its inspector mirrors the Core tile-space values.
+- `SolarSystem/SurfaceLayer.cs` — the tile layer: clears depth and draws a 3x3 window of 500-unit
+  patches of low-poly shapes on the tile camera; `SurfaceFeature.shader`.
 - `Rig/SystemEntryController.cs` — the `Planet` state between system flight and the surface: it
-  enters at 1.25 radii, flies the tile camera in the flat tiled space, draws the tile layer in the
-  surface render space, places the main camera from the tile camera through `PlanetOrbit` (normal
-  up, heading kept), and leaves when the player climbs past height 500 back to system flight. The `Surface` state is kept for
-  the later `L` move. System flight keeps world up.
+  enters at 1.25 radii, ticks the tile camera controller, draws the tile layer in the surface render
+  space, places the main camera from the tile camera through `PlanetOrbit` (normal up, heading kept),
+  and leaves when the player climbs past height 500 back to system flight. The `Surface` state is
+  kept for the later `L` move. System flight keeps world up.
 - `Rig/GalaxyDebugDriver.cs` — the surface render origin and 1,000:1 render scale, the `L` key, the
   surface wheel scale, and the debug frame keys off in planet space and on the surface.
 - `Rig/FlycamInput.cs` — an up axis under the stored yaw and pitch (world up now; the normal-up

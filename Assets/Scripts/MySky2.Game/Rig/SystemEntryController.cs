@@ -320,7 +320,7 @@ namespace MySky2.Game.Rig
                     break;
 
                 case SystemEntryState.Planet:
-                    UpdatePlanet();
+                    UpdatePlanet(deltaTime);
                     PlaceStar();
                     PlaceBodies();
                     break;
@@ -396,6 +396,11 @@ namespace MySky2.Game.Rig
             driver.SetControlLocked(false);
             verticalLock = false;
             descendRequested = false;
+            if (driver.TileCamera != null)
+            {
+                driver.TileCamera.End();
+            }
+
             DisposeSurfaceLayer();
 
             if (driver.StarField != null)
@@ -535,21 +540,35 @@ namespace MySky2.Game.Rig
             // The flat tiled space is world-up; the main camera takes the body's normal as up.
             driver.SetCameraUpAxis(Vector3.up);
 
+            Vector3 landingRender = driver.ToRenderSpace(
+                driver.Frames.Convert(FrameKind.StarSystem, FrameKind.Galaxy, landingPoint));
+            Quaternion surfaceWorld = SurfaceRotationInWorld(graph);
+
             EnsureSurfaceLayer().Show(
-                driver.ToRenderSpace(driver.Frames.Convert(FrameKind.StarSystem, FrameKind.Galaxy, landingPoint)),
-                SurfaceRotationInWorld(graph),
+                landingRender,
+                surfaceWorld,
                 surfaceLocal,
                 bodyRadius,
                 surfaceGeometrySeed);
 
-            UpdatePlanet();
+            if (driver.TileCamera != null)
+            {
+                driver.TileCamera.Begin(
+                    landingRender,
+                    surfaceWorld,
+                    new Vector3((float)local.X, (float)local.Y, (float)local.Z),
+                    ToWorldQuaternion(driver.CameraOrientationInGalaxy()));
+            }
+
+            UpdatePlanet(0.0);
         }
 
         /// <summary>
-        /// The planet space's per-frame work: clamp the tile camera height, place the tile camera as
-        /// the player, place the main camera from it, and leave at the top of the band.
+        /// The planet space's per-frame work: tick the tile camera controller (the player in the
+        /// flat tiled space), publish its place and facing into the driver state, redraw the tile
+        /// window, place the main camera from it, and leave at the top of the band.
         /// </summary>
-        private void UpdatePlanet()
+        private void UpdatePlanet(double deltaTime)
         {
             Transform camera = driver.CameraTransform;
             if (camera == null || layout == null)
@@ -557,81 +576,40 @@ namespace MySky2.Game.Rig
                 return;
             }
 
-            Vec3d local = driver.ActiveFrameLocalPosition;
-            double requestedHeight = local.Y;
-            double height = PlanetOrbit.ClampHeight(requestedHeight);
-            if (!(height == local.Y))
+            TileCameraController tileCamera = driver.TileCamera;
+            if (tileCamera == null)
             {
-                local = new Vec3d(local.X, height, local.Z);
-                driver.SetPlayerState(new PlayerState(
-                    FrameKind.Surface,
-                    local,
-                    driver.CameraOrientationInActiveFrame()));
-                driver.ApplyCameraTransform();
+                return;
             }
 
-            Vector3 tilePosition;
-            Quaternion tileRotation;
-            if (TryGetTileCameraPose(local, out tilePosition, out tileRotation) && surfaceLayer != null)
+            tileCamera.Tick((float)deltaTime);
+
+            Vector3 localVector = tileCamera.LocalPosition;
+            Vec3d local = new Vec3d(localVector.x, localVector.y, localVector.z);
+            Quaternion tileRotation = tileCamera.Rotation;
+
+            // The state machine and the frame graph stay here: the tile controller reports the pose
+            // and the entry re-expresses it in the fixed surface frame for the doors and the HUD.
+            Quatd tileWorld = new Quatd(tileRotation.x, tileRotation.y, tileRotation.z, tileRotation.w);
+            Quatd surfaceOrientation = driver.Frames.ConvertOrientation(
+                FrameKind.Galaxy,
+                FrameKind.Surface,
+                tileWorld);
+            driver.SetPlayerState(new PlayerState(FrameKind.Surface, local, surfaceOrientation));
+
+            if (surfaceLayer != null)
             {
-                surfaceLayer.Update(
-                    tilePosition,
-                    tileRotation,
-                    new Vector3(
-                        (float)local.X,
-                        (float)local.Y,
-                        (float)local.Z));
+                surfaceLayer.Update(localVector);
             }
 
-            PlacePlanetCamera();
+            PlacePlanetCamera(local, tileRotation);
 
             // Entry puts the tile camera at the top height (500). Only a climb past 500 leaves, so
             // entry does not end the state in the same frame.
-            if (requestedHeight > SolarSystemConstants.PlanetSpaceHeightMax)
+            if (tileCamera.RequestedHeight > SolarSystemConstants.PlanetSpaceHeightMax)
             {
                 LeavePlanet();
             }
-        }
-
-        /// <summary>
-        /// The tile camera pose from the player place in the flat tiled space: the landing point plus
-        /// the surface frame times the local position (plane offset and height). The rotation is the
-        /// player orientation, which has Unity world up and its own local forward, so it never rolls.
-        /// </summary>
-        private bool TryGetTileCameraPose(in Vec3d local, out Vector3 position, out Quaternion rotation)
-        {
-            if (driver.CameraTransform == null || layout == null)
-            {
-                position = Vector3.zero;
-                rotation = Quaternion.identity;
-                return false;
-            }
-
-            Vec3d landingAbsolute = driver.Frames.Convert(
-                FrameKind.StarSystem,
-                FrameKind.Galaxy,
-                planetCentre + planetNormal * planetBodyRadius);
-            Vector3 landingRender = driver.ToRenderSpace(landingAbsolute);
-
-            Quatd surfaceGalaxy = driver.Frames.RotationToGalaxy(FrameKind.Surface);
-            Quaternion surfaceWorld = new Quaternion(
-                (float)surfaceGalaxy.X,
-                (float)surfaceGalaxy.Y,
-                (float)surfaceGalaxy.Z,
-                (float)surfaceGalaxy.W);
-
-            position = landingRender + surfaceWorld * new Vector3(
-                (float)local.X,
-                (float)local.Y,
-                (float)local.Z);
-
-            Quatd lookGalaxy = driver.CameraOrientationInGalaxy();
-            rotation = new Quaternion(
-                (float)lookGalaxy.X,
-                (float)lookGalaxy.Y,
-                (float)lookGalaxy.Z,
-                (float)lookGalaxy.W);
-            return true;
         }
 
         /// <summary>
@@ -640,7 +618,7 @@ namespace MySky2.Game.Rig
         /// the tile camera yaw and pitch in the tangent frame at the orbit point, so the up is the
         /// surface normal there at every height.
         /// </summary>
-        private void PlacePlanetCamera()
+        private void PlacePlanetCamera(in Vec3d local, Quaternion tileWorld)
         {
             Transform camera = driver.CameraTransform;
             if (camera == null)
@@ -648,7 +626,6 @@ namespace MySky2.Game.Rig
                 return;
             }
 
-            Vec3d local = driver.ActiveFrameLocalPosition;
             PlanetOrbitPlace place = PlanetOrbit.Place(
                 planetNormal,
                 planetEast,
@@ -683,13 +660,6 @@ namespace MySky2.Game.Rig
                 (float)surfaceGalaxy.Y,
                 (float)surfaceGalaxy.Z,
                 (float)surfaceGalaxy.W);
-
-            Quatd lookGalaxy = driver.CameraOrientationInGalaxy();
-            Quaternion tileWorld = new Quaternion(
-                (float)lookGalaxy.X,
-                (float)lookGalaxy.Y,
-                (float)lookGalaxy.Z,
-                (float)lookGalaxy.W);
 
             Quaternion tileLocal = Quaternion.Inverse(surfaceWorld) * tileWorld;
             camera.SetPositionAndRotation(position, orbitFrame * tileLocal);
@@ -748,6 +718,11 @@ namespace MySky2.Game.Rig
                 view.SetUnitsPerSystemUnit(SolarSystemConstants.GalaxyUnitsPerSystemUnit);
             }
 
+            if (driver.TileCamera != null)
+            {
+                driver.TileCamera.End();
+            }
+
             DisposeSurfaceLayer();
 
             driver.SetCameraUpAxis(Vector3.up);
@@ -758,6 +733,11 @@ namespace MySky2.Game.Rig
         private static Vector3 ToWorldDirection(in Vec3d direction)
         {
             return new Vector3((float)direction.X, (float)direction.Y, (float)direction.Z);
+        }
+
+        private static Quaternion ToWorldQuaternion(in Quatd rotation)
+        {
+            return new Quaternion((float)rotation.X, (float)rotation.Y, (float)rotation.Z, (float)rotation.W);
         }
 
         /// <summary>
@@ -806,15 +786,31 @@ namespace MySky2.Game.Rig
                 view.SetUnitsPerSystemUnit(SolarSystemConstants.SurfaceUnitsPerSystemUnit);
             }
 
+            // The flat plane is world-aligned, so the craft camera drops back onto world up here.
+            driver.SetCameraUpAxis(Vector3.up);
+
+            Vector3 landingRender = driver.ToRenderSpace(
+                driver.Frames.Convert(FrameKind.StarSystem, FrameKind.Galaxy, landingPoint));
+            Quaternion surfaceWorld = SurfaceRotationInWorld(graph);
+
             EnsureSurfaceLayer().Show(
-                driver.ToRenderSpace(driver.Frames.Convert(FrameKind.StarSystem, FrameKind.Galaxy, landingPoint)),
-                SurfaceRotationInWorld(graph),
+                landingRender,
+                surfaceWorld,
                 surfaceLocal,
                 bodyRadius,
                 surfaceGeometrySeed);
 
-            // The flat plane is world-aligned, so the craft camera drops back onto world up here.
-            driver.SetCameraUpAxis(Vector3.up);
+            if (driver.TileCamera != null)
+            {
+                driver.TileCamera.Begin(
+                    landingRender,
+                    surfaceWorld,
+                    new Vector3(
+                        (float)surfacePosition.X,
+                        (float)surfacePosition.Y,
+                        (float)surfacePosition.Z),
+                    ToWorldQuaternion(driver.CameraOrientationInGalaxy()));
+            }
         }
 
         /// <summary>
@@ -848,6 +844,11 @@ namespace MySky2.Game.Rig
             if (view != null)
             {
                 view.SetUnitsPerSystemUnit(SolarSystemConstants.GalaxyUnitsPerSystemUnit);
+            }
+
+            if (driver.TileCamera != null)
+            {
+                driver.TileCamera.End();
             }
 
             DisposeSurfaceLayer();
@@ -888,15 +889,18 @@ namespace MySky2.Game.Rig
                 driver.ApplyCameraTransform();
             }
 
+            Vector3 localVector = new Vector3(
+                (float)localPosition.X,
+                (float)localPosition.Y,
+                (float)localPosition.Z);
+            if (driver.TileCamera != null)
+            {
+                driver.TileCamera.Follow(localVector, camera.rotation);
+            }
+
             if (surfaceLayer != null)
             {
-                surfaceLayer.Update(
-                    camera.position,
-                    camera.rotation,
-                    new Vector3(
-                        (float)localPosition.X,
-                        (float)localPosition.Y,
-                        (float)localPosition.Z));
+                surfaceLayer.Update(localVector);
             }
 
             Vec3d systemPosition = driver.Frames.Convert(
@@ -929,7 +933,8 @@ namespace MySky2.Game.Rig
                 ? PlanetPalette.EarthLandLinear(planetIndex)
                 : PlanetPalette.Linear(0);
 
-            surfaceLayer = new SurfaceLayer(camera, lit);
+            Camera tileCamera = driver.TileCamera != null ? driver.TileCamera.ViewCamera : null;
+            surfaceLayer = new SurfaceLayer(camera, tileCamera, lit);
             return surfaceLayer;
         }
 
