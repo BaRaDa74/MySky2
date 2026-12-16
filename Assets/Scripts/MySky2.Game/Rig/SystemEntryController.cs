@@ -36,7 +36,7 @@ namespace MySky2.Game.Rig
         /// <summary>
         /// The planet space above one body (spec: landing-spec.md §6). The player flies the tile
         /// camera in the flat tiled space; the main camera orbits the body, bound by the surface
-        /// normal. Entered and left by place at 1.25 body radii.
+        /// normal. Entered and left by place at 1.05 body radii.
         /// </summary>
         Planet = 4,
     }
@@ -480,7 +480,7 @@ namespace MySky2.Game.Rig
         }
 
         /// <summary>
-        /// Changes to planet space at 1.25 body radii (spec: landing-spec.md §6). The player moves
+        /// Changes to planet space at 1.05 body radii (spec: landing-spec.md §6). The player moves
         /// into the flat tiled space of the body; the tile camera becomes the player object, and the
         /// main camera is placed from it each frame.
         /// </summary>
@@ -596,7 +596,7 @@ namespace MySky2.Game.Rig
 
             PlacePlanetCamera(local, tileRotation);
 
-            // Entry puts the tile camera at the top height (500). Only a climb past 500 leaves, so
+            // Entry puts the tile camera at the top height (2000). Only a climb past 2000 leaves, so
             // entry does not end the state in the same frame.
             if (tileCamera.RequestedHeight > SolarSystemConstants.PlanetSpaceHeightMax)
             {
@@ -659,7 +659,7 @@ namespace MySky2.Game.Rig
 
         /// <summary>
         /// Returns to system flight at the top of the height band: the main camera place becomes the
-        /// craft place, a hair outside 1.25 radii so the craft cannot re-enter in the same frame.
+        /// craft place, a hair outside 1.05 radii so the craft cannot re-enter in the same frame.
         /// The facing is kept and the up returns to world up.
         /// </summary>
         private void LeavePlanet()

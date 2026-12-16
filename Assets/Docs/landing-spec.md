@@ -8,11 +8,13 @@ the layers. The tile camera moves over the tiles; the tiles never move.
 
 `Galaxy <-> StarSystem <-> Planet`. The `Surface` state stays as it is for the later `L` move.
 
-- **Enter Planet** inside `PlanetSpaceEnterRadii` (1.25) body radii. The same distance leaves it,
-  so the top of the height band is the atmosphere edge.
-- **Height band.** In planet space the tile camera height runs from 100 (1.02 radii) to 500 (1.25
+- **Enter Planet** inside `PlanetSpaceEnterRadii` (1.05) body radii. The same distance leaves it,
+  so the top of the height band is the atmosphere edge. The band is narrow (1.02–1.05 radii), so
+  the main camera stays close to the body through the whole band.
+- **Height band.** In planet space the tile camera height runs from 100 (1.02 radii) to 2000 (1.05
   radii). The bottom holds the height; the top returns the craft to system flight at once, a hair
-  outside the door so it cannot re-enter in the same frame.
+  outside the door so it cannot re-enter in the same frame. The tile camera flies far above the
+  tile plane, so the view is wide and flat.
 - Doors measure the craft's distance from the body's centre. The leave test reads the main
   camera's own distance.
 - No key and no HUD move a space. The Galaxy exit check does not run in planet space, so the player
@@ -47,7 +49,8 @@ the layers. The tile camera moves over the tiles; the tiles never move.
   ±`MaxPitchDegrees` (89°). Both spaces share one look input, so the craft always moves where the
   camera points.
 - The scene camera keeps its own clear flags; the `Surface` layer is added to its mask. Its depth
-  is set above the main camera.
+  is set above the main camera. Its far clip covers the tallest tile-space height plus the 3x3 tile
+  window (4000 in the scene).
 - The main camera's mask loses the `Surface` layer while the layer exists, and gets it back on
   dispose, so the tiles are drawn once.
 - Because the layers share no depth, the planet cannot cut the tiles and the tiles cannot cut the
@@ -91,9 +94,9 @@ the layers. The tile camera moves over the tiles; the tiles never move.
   inspector mirrors the Core height band, enter radius, tile size, pitch limit and speed factor;
   the Core constants stay authoritative.
 - **Height.** The tile camera height above the tile plane runs from `PlanetSpaceHeightMin` (100) to
-  `PlanetSpaceHeightMax` (500). Height 100 maps to 1.02 body radii and height 500 maps to 1.25 body
-  radii, linear between. The main camera distance from the body centre is the system radius times
-  that multiple.
+  `PlanetSpaceHeightMax` (2000). Height 100 maps to 1.02 body radii and height 2000 maps to 1.05
+  body radii, linear between. The main camera distance from the body centre is the system radius
+  times that multiple.
 - **Orbit.** A tile is one `SurfacePatchSize` patch = `SurfaceTileSizeKm` (5 km), so 1 surface unit
   is 10 m (`SurfaceUnitsPerKm` 100). A tile camera offset of D units from the landing point turns
   the main camera by `(D / 100) / radiusKm` radians along the great circle in the offset direction.
@@ -109,9 +112,9 @@ the layers. The tile camera moves over the tiles; the tiles never move.
   takes its heading from that same orientation; it never looks at the tile rig position. The
   ground is 24–80 units from the camera at the bottom of the band, so the scene near clip is
   enough.
-- **Leave.** At height 500 the main camera is at 1.25 radii. The craft returns to system flight when
-  the player climbs past 500 (entry starts at 500 and does not leave), a hair outside the door,
-  keeping place and facing. System flight keeps world up.
+- **Leave.** At height 2000 the main camera is at 1.05 radii. The craft returns to system flight
+  when the player climbs past 2000 (entry starts at 2000 and does not leave), a hair outside the
+  door, keeping place and facing. System flight keeps world up.
 - **`L`.** On the surface it locks or releases the height. In planet space it will move the player
   to the tile surface (later).
 - **Speed.** `SurfaceSpeedPerWheelUnit` is 1, so wheel 100 is 100 units/s: one patch every 5 s.
@@ -122,10 +125,10 @@ the layers. The tile camera moves over the tiles; the tiles never move.
 
 All in `SolarSystemConstants`. Nothing is typed in the renderer.
 
-`SurfaceEnterRadii` 1.02, `SurfaceExitRadii` 1.25, `PlanetSpaceEnterRadii` 1.25,
+`SurfaceEnterRadii` 1.02, `SurfaceExitRadii` 1.05, `PlanetSpaceEnterRadii` 1.05,
 `SurfaceUnitsPerSystemUnit` 1, `SurfaceUnitsPerGalaxyUnit` 1000, `SurfacePatchSize` 500,
 `SurfaceTileSizeKm` 5, `SurfaceUnitsPerKm` 100, `PlanetRadiusKm` 6000,
-`PlanetSpaceHeightMin` 100, `PlanetSpaceHeightMax` 500,
+`PlanetSpaceHeightMin` 100, `PlanetSpaceHeightMax` 2000,
 `SurfaceWindowPatches` 3, `SurfaceCellSize` 50, `SurfaceFeatureMinHeight` 5,
 `SurfaceFeatureMaxHeight` 40, `SurfaceFeatureMinWidth` 10, `SurfaceFeatureMaxWidth` 30,
 `SurfaceEyeHeight` 100, `SurfaceCameraFarClip` 2000, `SurfaceSpeedPerWheelUnit` 1,

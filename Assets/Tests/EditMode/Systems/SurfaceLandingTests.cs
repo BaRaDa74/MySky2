@@ -109,21 +109,21 @@ namespace MySky2.Core.Tests.Systems
             Assert.That(east.Y, Is.EqualTo(0.0).Within(1e-12));
         }
 
-        // #5 — planet space is entered at 1.25 radii, and a small moon can still leave the surface.
+        // #5 — planet space is entered at 1.05 radii, and a small moon can still leave the surface.
         [Test]
         public void Doors_EnterPlanetSpaceAtTheAtmosphereEdgeAndKeepASmallBodyFloor()
         {
-            Assert.That(SolarSystemConstants.PlanetSpaceEnterRadii, Is.EqualTo(1.25));
+            Assert.That(SolarSystemConstants.PlanetSpaceEnterRadii, Is.EqualTo(1.05));
             Assert.That(
                 SolarSystemConstants.SurfaceEnterRadii,
                 Is.LessThan(SolarSystemConstants.SurfaceExitRadii));
 
             const double radius = 3000.0;
 
-            Assert.That(SolarSystemLayout.IsAtPlanetSpaceDoor(radius * 1.24, radius), Is.True);
-            Assert.That(SolarSystemLayout.IsAtPlanetSpaceDoor(radius * 1.26, radius), Is.False);
-            Assert.That(SolarSystemLayout.IsOutsideSurfaceDoor(radius * 1.24, radius), Is.False);
-            Assert.That(SolarSystemLayout.IsOutsideSurfaceDoor(radius * 1.26, radius), Is.True);
+            Assert.That(SolarSystemLayout.IsAtPlanetSpaceDoor(radius * 1.04, radius), Is.True);
+            Assert.That(SolarSystemLayout.IsAtPlanetSpaceDoor(radius * 1.06, radius), Is.False);
+            Assert.That(SolarSystemLayout.IsOutsideSurfaceDoor(radius * 1.04, radius), Is.False);
+            Assert.That(SolarSystemLayout.IsOutsideSurfaceDoor(radius * 1.06, radius), Is.True);
 
             // A 48-unit moon is smaller than the eye height: the floor lets the craft climb out.
             Assert.That(SolarSystemLayout.IsOutsideSurfaceDoor(60.0, 48.0), Is.False);

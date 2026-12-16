@@ -11,7 +11,7 @@ namespace MySky2.Core.Systems
     /// The tile camera moves over a flat grid of 5 km tiles. Its plane offset from the landing point
     /// becomes an arc on the body: the angle is the offset in kilometres over the body's radius in
     /// kilometres. One tile on a 6,000 km planet is 0.000833 rad. Its height above the tile plane
-    /// becomes the distance from the body centre: height 100 is 1.02 radii, height 500 is 1.25
+    /// becomes the distance from the body centre: height 100 is 1.02 radii, height 2000 is 1.05
     /// radii, linear between.
     /// </para>
     /// </summary>

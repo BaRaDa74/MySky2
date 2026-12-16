@@ -191,13 +191,14 @@ namespace MySky2.Core.Systems
         /// <summary>
         /// Body radii. The craft leaves the surface space outside this distance.
         /// </summary>
-        public const double SurfaceExitRadii = 1.25;
+        public const double SurfaceExitRadii = 1.05;
 
         /// <summary>
         /// Body radii. The craft enters and leaves planet space at this distance. It is the same as
         /// <see cref="SurfaceExitRadii"/>, so the top of the height band is the atmosphere edge.
+        /// The band is narrow (1.02–1.05 radii), so the main camera stays close to the body.
         /// </summary>
-        public const double PlanetSpaceEnterRadii = 1.25;
+        public const double PlanetSpaceEnterRadii = 1.05;
 
         /// <summary>Surface units per system unit. One surface unit is one system unit.</summary>
         public const double SurfaceUnitsPerSystemUnit = 1.0;
@@ -223,8 +224,11 @@ namespace MySky2.Core.Systems
         /// <summary>Surface units. Bottom of the planet-space height band: on the tile plane at 1.02 radii.</summary>
         public const double PlanetSpaceHeightMin = 100.0;
 
-        /// <summary>Surface units. Top of the planet-space height band: at 1.25 radii, where the craft leaves.</summary>
-        public const double PlanetSpaceHeightMax = 500.0;
+        /// <summary>
+        /// Surface units. Top of the planet-space height band: at 1.05 radii, where the craft leaves.
+        /// The tile camera flies 100–2000 units above the tile plane, so it sits far from the tiles.
+        /// </summary>
+        public const double PlanetSpaceHeightMax = 2000.0;
 
 
         /// <summary>Patches per row of the window: 3, so the player is always over the centre patch.</summary>

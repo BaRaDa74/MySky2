@@ -723,7 +723,7 @@ Camera:
     width: 1
     height: 1
   near clip plane: 0.3
-  far clip plane: 1000
+  far clip plane: 4000
   field of view: 60
   orthographic: 0
   orthographic size: 5
@@ -771,9 +771,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   tileSpace: {fileID: 0}
   flycam: {fileID: 100005}
-  heightMin: 50
-  heightMax: 1000
-  enterRadii: 1.25
+  heightMin: 100
+  heightMax: 2000
+  enterRadii: 1.05
   tileSizeKm: 5
   pitchLimitDegrees: 89
   speedFactor: 1

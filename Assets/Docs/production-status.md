@@ -49,14 +49,14 @@ Core (`MySky2.Core`, no `UnityEngine`):
 - `Systems/BodyGravity.cs` — the surface normal and the plane clamp. The pull, fall speed and up
   blend are removed.
 - `Systems/PlanetOrbit.cs`, `Systems/PlanetOrbitPlace.cs` — the planet-space link: the height band
-  (100 → 1.02 radii, 500 → 1.25 radii), the orbit angle from a tile offset (a 5 km tile on a
+  (100 → 1.02 radii, 2000 → 1.05 radii), the orbit angle from a tile offset (a 5 km tile on a
   6,000 km planet is 0.000833 rad), and the orbit place with its parallel-transported tangent frame.
 - `Systems/SurfaceFeatureGrid.cs` — a cell id hashed from the sphere direction it stands for, one
   shape per land cell, `SurfaceFeature`.
 - `Systems/SolarSystemFrame.cs` — `BuildWithSurface` (a fourth frame under `StarSystem`) and
   `SurfaceRotation` (yaw-only, world up).
 - `Systems/SolarSystemLayout.cs` — `TryGetNearestBody` (now also gives the radius in km),
-  `ClampToBodyStandoff`, `IsAtPlanetSpaceDoor` (1.25 radii), `IsOutsideSurfaceDoor`, plus the
+  `ClampToBodyStandoff`, `IsAtPlanetSpaceDoor` (1.05 radii), `IsOutsideSurfaceDoor`, plus the
   landing constants in `SolarSystemConstants`.
 - `Frames/FrameKind.cs` — `Surface = 3`.
 
@@ -72,9 +72,9 @@ Game (`MySky2.Game`):
   under `Tile space` (each with a `Features` mesh child) on the tile camera; centred 500-unit planet
   patches, rebuilt when the logical place enters a new patch; `SurfaceFeature.shader`.
 - `Rig/SystemEntryController.cs` — the `Planet` state between system flight and the surface: it
-  enters at 1.25 radii, ticks the tile camera controller, draws the tile layer in the surface render
+  enters at 1.05 radii, ticks the tile camera controller, draws the tile layer in the surface render
   space, places the main camera from the tile camera through `PlanetOrbit` (normal up, heading kept),
-  and leaves when the player climbs past height 500 back to system flight. The `Surface` state is
+  and leaves when the player climbs past height 2000 back to system flight. The `Surface` state is
   kept for the later `L` move. System flight keeps world up.
 - `Rig/GalaxyDebugDriver.cs` — the surface render origin and 1,000:1 render scale, the `L` key, the
   surface wheel scale, and the debug frame keys off in planet space and on the surface.

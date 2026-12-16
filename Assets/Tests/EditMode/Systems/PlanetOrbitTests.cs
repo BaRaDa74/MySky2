@@ -13,7 +13,7 @@ namespace MySky2.Core.Tests.Systems
         private const double RadiusUnits = 3000.0;
         private const double RadiusKm = SolarSystemConstants.PlanetRadiusKm;
 
-        // #1 — height 100 is 1.02 radii, height 500 is 1.25 radii, linear and clamped.
+        // #1 — height 100 is 1.02 radii, height 2000 is 1.05 radii, linear and clamped.
         [Test]
         public void HeightBand_MapsTheTwoEndsAndClamps()
         {
@@ -22,21 +22,21 @@ namespace MySky2.Core.Tests.Systems
                 Is.EqualTo(1.02).Within(1e-12));
             Assert.That(
                 PlanetOrbit.DistanceRadii(SolarSystemConstants.PlanetSpaceHeightMax),
-                Is.EqualTo(1.25).Within(1e-12));
+                Is.EqualTo(1.05).Within(1e-12));
             Assert.That(
-                PlanetOrbit.DistanceRadii(300.0),
-                Is.EqualTo(1.135).Within(1e-12));
+                PlanetOrbit.DistanceRadii(1050.0),
+                Is.EqualTo(1.035).Within(1e-12));
 
             Assert.That(PlanetOrbit.DistanceRadii(0.0), Is.EqualTo(1.02).Within(1e-12));
-            Assert.That(PlanetOrbit.DistanceRadii(5000.0), Is.EqualTo(1.25).Within(1e-12));
+            Assert.That(PlanetOrbit.DistanceRadii(5000.0), Is.EqualTo(1.05).Within(1e-12));
             Assert.That(PlanetOrbit.ClampHeight(0.0), Is.EqualTo(100.0));
-            Assert.That(PlanetOrbit.ClampHeight(900.0), Is.EqualTo(500.0));
+            Assert.That(PlanetOrbit.ClampHeight(9000.0), Is.EqualTo(2000.0));
 
             Assert.That(PlanetOrbit.Height(1.02), Is.EqualTo(100.0).Within(1e-9));
-            Assert.That(PlanetOrbit.Height(1.25), Is.EqualTo(500.0).Within(1e-9));
-            Assert.That(PlanetOrbit.Height(1.135), Is.EqualTo(300.0).Within(1e-7));
+            Assert.That(PlanetOrbit.Height(1.05), Is.EqualTo(2000.0).Within(1e-9));
+            Assert.That(PlanetOrbit.Height(1.035), Is.EqualTo(1050.0).Within(1e-7));
             Assert.That(PlanetOrbit.Height(1.0), Is.EqualTo(100.0));
-            Assert.That(PlanetOrbit.Height(5.0), Is.EqualTo(500.0));
+            Assert.That(PlanetOrbit.Height(5.0), Is.EqualTo(2000.0));
         }
 
         // #2 — one 5 km tile on a 6,000 km planet is 0.000833 rad; a smaller moon turns more.
@@ -93,12 +93,12 @@ namespace MySky2.Core.Tests.Systems
             Assert.That(Dot(place.North, place.Normal), Is.EqualTo(0.0).Within(1e-12));
             Assert.That(Dot(place.North, north), Is.EqualTo(1.0).Within(1e-12));
 
-            // Height 500 is the full 1.25 radii.
+            // Height 2000 is the full 1.05 radii.
             PlanetOrbitPlace high = PlanetOrbit.Place(
-                normal, east, north, 0.0, 0.0, 500.0, RadiusUnits, RadiusKm);
+                normal, east, north, 0.0, 0.0, 2000.0, RadiusUnits, RadiusKm);
             Assert.That(
                 high.Position.Length,
-                Is.EqualTo(RadiusUnits * 1.25).Within(1e-6));
+                Is.EqualTo(RadiusUnits * 1.05).Within(1e-6));
             Assert.That(high.Normal, Is.EqualTo(normal));
 
             // At the landing point the frame is the landing frame.
